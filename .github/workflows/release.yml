@@ -20,10 +20,14 @@ on:
   workflow_dispatch:
 
 # Nothing by default; each job asks for only what it needs, and only the release job can write.
-# No telemetry from any tool a job runs: GitHub CLI (gh) sends usage telemetry unless told not to, and
-# DO_NOT_TRACK is the common opt-out other tools honour. tests/test_release.py checks every workflow sets both.
+# No telemetry and no update checks from any tool a job runs: GitHub CLI (gh) sends usage telemetry and checks for
+# updates of itself and its extensions unless told not to, pip asks PyPI whether a newer pip exists, and DO_NOT_TRACK
+# is the common opt-out other tools honour. tests/test_release.py checks every workflow sets all of them.
 env:
   GH_TELEMETRY: "false"
+  GH_NO_UPDATE_NOTIFIER: "1"
+  GH_NO_EXTENSION_UPDATE_NOTIFIER: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
   DO_NOT_TRACK: "1"
 
 permissions: {}

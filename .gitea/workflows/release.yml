@@ -25,8 +25,12 @@ on:
         required: true
 
 env:
-  # No telemetry from any tool a job runs (gh's opt-out, and DO_NOT_TRACK for the rest). Checked by test_release.py.
+  # No telemetry and no update checks from any tool a job runs: gh's usage telemetry and its update checks, pip's
+  # check for a newer pip, and DO_NOT_TRACK for any other tool that honours it. Checked by test_release.py.
   GH_TELEMETRY: "false"
+  GH_NO_UPDATE_NOTIFIER: "1"
+  GH_NO_EXTENSION_UPDATE_NOTIFIER: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
   DO_NOT_TRACK: "1"
   PUBLIC_REPOSITORY: soullink9/HA-Marketplace-IPMI
   # Gitea's address as the job containers can reach it, if that isn't its public address (ROOT_URL): for a runner
@@ -38,7 +42,7 @@ jobs:
     # IPMI needs Home Assistant 2026.11 or newer, which runs on Python 3.14, so that's what the tests use
     runs-on: ubuntu-latest
     container:
-      image: python:3.14-bookworm@sha256:fbaf91204f2758a70a7f7d6cf3c2871851227152a54e6a7b5b59941c4566b6b5
+      image: python:3.14-trixie@sha256:40bc16b613d4d54b03d301542b3123b855b167a66436bfdc91004e46d3a64043
     steps:
       - name: Get the code
         env:
@@ -73,7 +77,7 @@ jobs:
     needs: tests
     runs-on: ubuntu-latest
     container:
-      image: python:3.14-bookworm@sha256:fbaf91204f2758a70a7f7d6cf3c2871851227152a54e6a7b5b59941c4566b6b5
+      image: python:3.14-trixie@sha256:40bc16b613d4d54b03d301542b3123b855b167a66436bfdc91004e46d3a64043
     steps:
       - name: Get the code
         env:

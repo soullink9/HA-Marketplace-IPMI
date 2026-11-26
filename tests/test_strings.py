@@ -127,6 +127,13 @@ def test_manifest():
     check((SOURCE / "brand" / "icon.png").is_file(), "Marketplace: brand/icon.png")
     check(manifest["documentation"].endswith("/HA-Marketplace-IPMI"), "Marketplace: documentation is the repository")
     check(manifest["issue_tracker"] == manifest["documentation"] + "/issues", "Marketplace: issues on GitHub")
+    # No telemetry: no Markdown file makes a reader's browser load anything from another site
+    for path in sorted(ROOT.glob("**/*.md")):
+        if ".git" in path.parts or "venv" in path.parts:
+            continue
+        text = path.read_text()
+        remote = re.findall(r"!\[[^\]]*\]\((https?://[^)]+)\)|<img[^>]+src=\"(https?://[^\"]+)", text)
+        check(not remote, f"{path.relative_to(ROOT)}: no remote images ({remote or 'none'})")
     readme = (ROOT / "README.md").read_text()
     check(
         "repository=HA-Marketplace-IPMI&category=integration" in readme and "domain=ipmi" in readme,

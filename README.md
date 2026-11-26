@@ -9,9 +9,8 @@ network, and has extra support for ASRock Rack boards (fan control).
 
 Built and tested with an ASRock Rack X570D4U-2L2T (BMC 1.35.00). Needs Home Assistant 2026.11 or newer.
 
-[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=soullink9&repository=HA-Marketplace-IPMI&category=integration)
-
-[![Open your Home Assistant instance and start setting up IPMI.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ipmi)
+**[Open this repository in your Home Assistant's Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=soullink9&repository=HA-Marketplace-IPMI&category=integration)**
+· **[Start setting up IPMI in your Home Assistant](https://my.home-assistant.io/redirect/config_flow_start/?domain=ipmi)**
 
 ## What you get
 
@@ -37,7 +36,7 @@ describes each one.
 
 ## Install
 
-1. Install from the Marketplace: **Settings → Marketplace**, search for **IPMI** (or use the first button above),
+1. Install from the Marketplace: **Settings → Marketplace**, search for **IPMI** (or use the first link above),
    and install it. Or copy `custom_components/ipmi/` from the latest release's `ipmi.zip` into
    `/config/custom_components/` and restart Home Assistant.
 2. Turn on IPMI over LAN on each server's BMC, and make a BMC user for Home Assistant.

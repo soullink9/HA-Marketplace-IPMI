@@ -366,6 +366,15 @@ def test_plan():
 
 
 # --- workflows: every one turns telemetry off for the tools its jobs run (the project allows no telemetry) ---
+NO_TELEMETRY = {
+    "GH_TELEMETRY": "false",  # gh: usage telemetry
+    "GH_NO_UPDATE_NOTIFIER": "1",  # gh: asking GitHub whether a newer gh exists
+    "GH_NO_EXTENSION_UPDATE_NOTIFIER": "1",  # gh: the same for its extensions
+    "PIP_DISABLE_PIP_VERSION_CHECK": "1",  # pip: asking PyPI whether a newer pip exists
+    "DO_NOT_TRACK": "1",  # the common opt-out other tools honour
+}
+
+
 def test_no_telemetry():
     workflows = sorted([*ROOT.glob(".github/workflows/*.yml"), *ROOT.glob(".gitea/workflows/*.yml")])
     check(len(workflows) == 5, f"found the 5 workflows ({len(workflows)})")
@@ -375,8 +384,8 @@ def test_no_telemetry():
         block = re.search(r"^env:\n((?:[ #].*\n|\n)*)", text, re.M)
         env = block.group(1) if block else ""
         name = path.relative_to(ROOT)
-        check(re.search(r'^  GH_TELEMETRY: "false"$', env, re.M) is not None, f"{name}: GH_TELEMETRY is false")
-        check(re.search(r'^  DO_NOT_TRACK: "1"$', env, re.M) is not None, f"{name}: DO_NOT_TRACK is set")
+        for variable, value in NO_TELEMETRY.items():
+            check(re.search(rf'^  {variable}: "{value}"$', env, re.M) is not None, f"{name}: {variable} is {value}")
 
 
 # --- workflows: everything CI takes from outside the repository is pinned, so nothing drifts between runs ---

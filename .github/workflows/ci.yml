@@ -9,10 +9,14 @@ on:
     - cron: "0 6 * * 1"
   workflow_dispatch:
 
-# No telemetry from any tool a job runs: GitHub CLI (gh) sends usage telemetry unless told not to, and
-# DO_NOT_TRACK is the common opt-out other tools honour. tests/test_release.py checks every workflow sets both.
+# No telemetry and no update checks from any tool a job runs: GitHub CLI (gh) sends usage telemetry and checks for
+# updates of itself and its extensions unless told not to, pip asks PyPI whether a newer pip exists, and DO_NOT_TRACK
+# is the common opt-out other tools honour. tests/test_release.py checks every workflow sets all of them.
 env:
   GH_TELEMETRY: "false"
+  GH_NO_UPDATE_NOTIFIER: "1"
+  GH_NO_EXTENSION_UPDATE_NOTIFIER: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
   DO_NOT_TRACK: "1"
 
 permissions:

@@ -127,16 +127,19 @@ installs from GitHub's releases, so every link in the docs and release notes poi
    itself: the mirror deletes tags Gitea doesn't have, and GitHub follows Gitea on its own.
 
 The Gitea workflows use no actions (`actions/checkout` and the like download from GitHub): each job runs in a plain
-image from Docker Hub (`python:3.14-bookworm`) and fetches the code from Gitea with git, so testing and releasing
+image from Docker Hub (`python:3.14-trixie`) and fetches the code from Gitea with git, so testing and releasing
 keep working when GitHub can't be reached. Only `ruff` comes from PyPI.
 
 Everything CI runs from outside the repository is pinned, so an upstream change can't slip into a run that can
 publish a release: GitHub actions by commit SHA (the tag or branch it was taken from is in a comment), the Gitea
 image by digest, and `ruff` by version and hash in `requirements-ci.txt`. To update one, look up the new SHA, digest
 or version yourself, check what changed, and replace it everywhere it appears (`grep -rn` for the old value).
-No telemetry, ever: nothing in the integration, CI or its tools may send analytics or usage data. Every workflow sets
-`GH_TELEMETRY: "false"` and `DO_NOT_TRACK: "1"` at the top (`tests/test_release.py` checks it); keep them in a new
-workflow, and turn off any telemetry a new tool has. GitHub's release workflow grants write access only to the job that publishes, and no checkout keeps the token. When the runner's jobs can't reach Gitea at
+No telemetry, ever: nothing in the integration, its dependencies, CI or its tools may send analytics, usage data or
+update checks, and the docs load nothing from other sites (no remote images or badges). Every workflow sets
+`GH_TELEMETRY: "false"`, `GH_NO_UPDATE_NOTIFIER: "1"`, `GH_NO_EXTENSION_UPDATE_NOTIFIER: "1"`,
+`PIP_DISABLE_PIP_VERSION_CHECK: "1"` and `DO_NOT_TRACK: "1"` at the top; `tests/test_release.py` checks every
+workflow sets them, and `tests/test_strings.py` that no Markdown file loads a remote image. Keep them in a new
+workflow, turn off any telemetry a new tool has, and check a new or updated dependency for any. GitHub's release workflow grants write access only to the job that publishes, and no checkout keeps the token. When the runner's jobs can't reach Gitea at
 its public address (a runner on the same Docker network as Gitea, say), set an Actions variable `GITEA_INTERNAL_URL`
 to the address they can reach (`http://gitea-server:3000`); both workflows and the publish script use it.
 

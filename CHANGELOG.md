@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.4 (2026-11-26)
+
+Dependencies checked and updated, and a telemetry audit. Nothing changes in how the integration works.
+
+- **No remote images in the docs.** The README's two Home Assistant buttons were images loaded from
+  my.home-assistant.io, so anyone viewing the README (on GitHub or in the Marketplace) had their browser fetch them
+  from that site. They are now plain links, to the same places.
+- [Privacy](docs/Privacy.md) says what was checked: the integration and pyghmi (and what pyghmi needs) contact
+  nothing but the BMC.
+
+### Repository
+
+- Every workflow now also turns off update checks: GitHub CLI's for itself and its extensions
+  (`GH_NO_UPDATE_NOTIFIER`, `GH_NO_EXTENSION_UPDATE_NOTIFIER`) and pip's for a newer pip
+  (`PIP_DISABLE_PIP_VERSION_CHECK`), alongside `GH_TELEMETRY=false` and `DO_NOT_TRACK=1`. `tests/test_release.py`
+  checks all five, and `tests/test_strings.py` that no Markdown file loads a remote image.
+- The Gitea workflows' container is now `python:3.14-trixie` (Debian 13, the current release) instead of
+  `python:3.14-bookworm`, pinned by digest.
+- `requirements-ci.txt`: cffi is now 2.0.0, the version Home Assistant 2026.11 pins, so `tests/test_pyghmi.py` tests
+  pyghmi with what Home Assistant runs (it was 2.1.1). Everything else was already the latest: pyghmi 1.6.19, ruff
+  0.17.6, cryptography 50.0.2, pycparser 3.12, six 1.17.0, actions/checkout 7.0.1, actions/setup-python 7.1.0, and
+  the newest hassfest and Marketplace (HACS) actions. python-dateutil stays at 2.9.0.post0: 4.0.0 is out, but Home
+  Assistant's cloud library needs one below 3.0.
+
 ## 0.1.3 (2026-11-26)
 
 Fixes the GitHub CI workflow. Nothing changes in how the integration works.
