@@ -52,6 +52,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
+      # The tests need the real pyghmi (pinned, with its hashes, in requirements-ci.txt)
+      - run: 'python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt'
       - run: python tests/test_client.py
       - run: python tests/test_pyghmi.py
       - run: python tests/test_strings.py

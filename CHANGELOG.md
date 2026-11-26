@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.3 (2026-11-26)
+
+Fixes the GitHub CI workflow. Nothing changes in how the integration works.
+
+### Repository
+
+- GitHub's CI "Tests" job now installs `requirements-ci.txt` before running the tests: `tests/test_pyghmi.py` needs
+  the real pyghmi, and that job didn't install it, so it failed with "No module named 'pyghmi'". (The Gitea
+  workflows and GitHub's Release workflow already installed it.)
+- `tests/test_release.py` checks that every workflow job that runs `test_pyghmi.py` installs `requirements-ci.txt`
+  first.
+
 ## 0.1.2 (2026-11-26)
 
 Fixes setting up a server failing with "Couldn't read the BMC: unexpected reply from …: TypeError("'<' not supported

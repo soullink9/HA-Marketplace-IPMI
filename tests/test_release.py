@@ -391,6 +391,15 @@ def test_pinned():
         images = re.findall(r"^\s*image:\s*(\S+)", text, re.M)
         loose = [image for image in images if not re.search(r"@sha256:[0-9a-f]{64}$", image)]
         check(not loose, f"{name}: every container image pinned to a digest {loose or ''}")
+        # A job that runs test_pyghmi.py must install requirements-ci.txt first (it needs the real pyghmi)
+        jobs = re.split(r"^  [\w-]+:\n", text.split("\njobs:\n", 1)[-1], flags=re.M)
+        for job in jobs:
+            if "test_pyghmi.py" in job:
+                installed = job.find("requirements-ci.txt")
+                check(
+                    0 <= installed < job.find("test_pyghmi.py"),
+                    f"{name}: installs requirements-ci.txt before running test_pyghmi.py (it needs pyghmi)",
+                )
         installs = re.findall(r"pip install[^\n]*", text)
         check(
             all("--require-hashes" in line and "requirements-ci.txt" in line for line in installs),
