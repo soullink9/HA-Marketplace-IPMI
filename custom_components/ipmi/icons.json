@@ -1,0 +1,56 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "power": { "default": "mdi:server-off", "state": { "on": "mdi:server" } },
+      "problem": { "default": "mdi:check-circle-outline", "state": { "on": "mdi:alert-circle" } },
+      "chassis_intrusion": { "default": "mdi:shield-check", "state": { "on": "mdi:shield-alert" } },
+      "cooling_fault": { "default": "mdi:fan", "state": { "on": "mdi:fan-alert" } },
+      "drive_fault": { "default": "mdi:harddisk", "state": { "on": "mdi:harddisk-remove" } },
+      "power_fault": { "default": "mdi:power-plug", "state": { "on": "mdi:power-plug-off" } },
+      "power_overload": { "default": "mdi:flash", "state": { "on": "mdi:flash-alert" } },
+      "power_interlock": { "default": "mdi:lock-outline", "state": { "on": "mdi:lock-alert" } },
+      "front_panel_lockout": { "default": "mdi:gesture-tap-button", "state": { "off": "mdi:lock" } }
+    },
+    "button": {
+      "power_on": { "default": "mdi:power-on" },
+      "shutdown": { "default": "mdi:power-standby" },
+      "power_off": { "default": "mdi:power-off" },
+      "reset": { "default": "mdi:restart-alert" },
+      "power_cycle": { "default": "mdi:power-cycle" },
+      "diagnostic_interrupt": { "default": "mdi:bug" },
+      "clear_event_log": { "default": "mdi:notification-clear-all" },
+      "reset_bmc": { "default": "mdi:chip" }
+    },
+    "event": {
+      "event_log": { "default": "mdi:text-box-outline" }
+    },
+    "number": {
+      "fan_duty_control": { "default": "mdi:fan-chevron-up" }
+    },
+    "select": {
+      "power_restore_policy": { "default": "mdi:power-settings" },
+      "boot_device": { "default": "mdi:harddisk" },
+      "fan_mode": { "default": "mdi:fan-auto", "state": { "manual": "mdi:fan" } }
+    },
+    "sensor": {
+      "health": {
+        "default": "mdi:heart-pulse",
+        "state": { "warning": "mdi:alert", "critical": "mdi:alert-octagon", "failed": "mdi:close-octagon" }
+      },
+      "power_consumption": { "default": "mdi:flash" },
+      "last_event": { "default": "mdi:text-box-outline" },
+      "last_event_time": { "default": "mdi:clock-outline" },
+      "event_log_entries": { "default": "mdi:format-list-numbered" },
+      "power_on_hours": { "default": "mdi:timer-outline" },
+      "bmc_firmware": { "default": "mdi:chip" },
+      "bios_version": { "default": "mdi:memory" },
+      "bmc_ip_address": { "default": "mdi:ip-network" },
+      "bmc_mac_address": { "default": "mdi:network" },
+      "fan_duty": { "default": "mdi:fan" }
+    },
+    "switch": {
+      "power_switch": { "default": "mdi:power" },
+      "identify": { "default": "mdi:lightbulb-outline", "state": { "on": "mdi:lightbulb-on" } }
+    }
+  }
+}

@@ -1,0 +1,59 @@
+# Checks every push and pull request, weekly (to catch Home Assistant changes), and on demand.
+# Everything here except hassfest can also be run locally; see CONTRIBUTING.md.
+name: CI
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+# No telemetry from any tool a job runs: GitHub CLI (gh) sends usage telemetry unless told not to, and
+# DO_NOT_TRACK is the common opt-out other tools honour. tests/test_release.py checks every workflow sets both.
+env:
+  GH_TELEMETRY: "false"
+  DO_NOT_TRACK: "1"
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint and format (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: 'python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt'
+      - run: ruff check
+      - run: ruff format --check
+
+  hassfest:
+    name: Home Assistant's integration checks (hassfest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235 # master, 2026-11-23
+
+  tests:
+    name: Tests (against fake BMCs)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: python tests/test_client.py
+      - run: python tests/test_strings.py
+      - run: python tests/test_release.py
+      - name: Build ipmi.zip, and check it installs
+        run: python scripts/build_package.py

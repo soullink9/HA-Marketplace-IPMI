@@ -1,0 +1,56 @@
+name: Bug report
+description: Something in the IPMI integration isn't working as it should.
+labels: [bug, ipmi]
+body:
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Home Assistant (Settings → About) and this integration ("version" in custom_components/ipmi/manifest.json).
+      placeholder: Home Assistant 2026.11.3, IPMI 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: board
+    attributes:
+      label: Server board and BMC firmware
+      description: The board's make and model, and the BMC firmware version (shown on the device page in Home Assistant).
+      placeholder: ASRock Rack X570D4U-2L2T, BMC 1.35.00
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: The steps, if you know them.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part
+      options:
+        - Setup or the Configure form
+        - Sensors (temperatures, fans, voltages, power, health)
+        - Power buttons or the power switch
+        - Fan control
+        - Event log
+        - Boot device, power restore policy or identify LED
+        - Something else
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: >-
+        On the server's device page, ⋮ → Download diagnostics, and attach the file. Passwords are removed from it,
+        but check it for anything else you'd rather not share.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Settings → System → Logs, search for ipmi. Remove anything private before pasting.
+      render: text

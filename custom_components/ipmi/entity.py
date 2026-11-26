@@ -1,0 +1,180 @@
+"""The base entity (one device per server), and adding entities as the BMC reveals them.
+
+Two kinds of entity:
+- Fixed ones (Power, Health, the buttons...) have a translation key; their names are in translations/en.json and
+  their icons in icons.json. Their unique ID is <server ID>_<key>.
+- One for each sensor the BMC lists in its sensor data records (CPU Temp, FAN1, 12V, PSU1 Status...). Those
+  names come from the BMC, so they're used as they are. Their unique ID is <server ID>_sdr_<sensor name>.
+
+Some only exist once the BMC has said something about them: a sensor that has no reading while the server is off
+can't be told apart as a number or a state until it has one, and a BMC may only answer some optional commands. So
+each platform describes its entities as a function of the latest data, and async_add_when_present() adds the new
+ones after each update.
+
+Every entity belongs to a group (Temperatures, Fans, Power controls...) that the Configure form can hide; a few
+(Powered on, Problem, Health) belong to none and are always there. Hiding a group removes its entities from Home
+Assistant, so they don't linger as unavailable.
+"""
+
+from collections.abc import Callable
+from typing import Any
+
+from homeassistant.const import CONF_HOST
+from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo, format_mac
+from homeassistant.helpers.entity import Entity
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import slugify
+
+from .client import Reading
+from .const import (
+    CONF_GROUPS,
+    DEFAULT_GROUPS,
+    DOMAIN,
+    GROUP_FANS,
+    GROUP_POWER_READINGS,
+    GROUP_STATUS_SENSORS,
+    GROUP_TEMPERATURES,
+    GROUP_VOLTAGES,
+)
+from .coordinator import IpmiConfigEntry, IpmiCoordinator
+
+
+def server_id(coordinator: IpmiCoordinator) -> str:
+    """The server's stable ID: the config entry's unique ID (the system GUID), set by the config flow."""
+    entry = coordinator.config_entry
+    return entry.unique_id or entry.entry_id
+
+
+def device_info(coordinator: IpmiCoordinator) -> DeviceInfo:
+    """The server as a device: its board, serial number, BMC firmware, and a link to the BMC's web page.
+
+    (The BIOS version is a sensor of its own: Home Assistant's device page has one firmware field, the BMC's.)
+    """
+    info = coordinator.client.info
+    host = coordinator.config_entry.data[CONF_HOST]
+    device = DeviceInfo(
+        identifiers={(DOMAIN, server_id(coordinator))},
+        name=coordinator.config_entry.title,
+        configuration_url=f"https://{host}" if ":" not in host else f"https://[{host}]",
+    )
+    if info is not None:
+        device["manufacturer"] = info.manufacturer
+        device["model"] = info.model
+        device["serial_number"] = info.serial
+        device["sw_version"] = info.bmc_firmware
+        if info.mac_address:
+            device["connections"] = {(CONNECTION_NETWORK_MAC, format_mac(info.mac_address))}
+    return device
+
+
+class IpmiEntity(CoordinatorEntity[IpmiCoordinator]):
+    """Base for every entity: shared device, naming and unique ID."""
+
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator: IpmiCoordinator, key: str) -> None:
+        """An entity with a translation key `key` (its name and icon come from the translations)."""
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{server_id(coordinator)}_{key}"
+        self._attr_device_info = device_info(coordinator)
+        self._attr_translation_key = key
+
+
+class SdrEntity(CoordinatorEntity[IpmiCoordinator]):
+    """Base for an entity made from one of the BMC's sensors; named as the BMC names it."""
+
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator: IpmiCoordinator, key: str) -> None:
+        """The entity for the sensor `key` (its name in the SDR)."""
+        super().__init__(coordinator)
+        self.key = key
+        self._attr_unique_id = f"{server_id(coordinator)}_sdr_{slugify(key)}"
+        self._attr_device_info = device_info(coordinator)
+        self._attr_name = key
+
+    @property
+    def reading(self) -> Reading | None:
+        """The sensor's latest reading (None if the BMC stopped listing it)."""
+        if self.coordinator.data is None:
+            return None
+        return self.coordinator.data.readings.get(self.key)
+
+    @property
+    def available(self) -> bool:
+        """Available while the BMC answers and has a reading for this sensor."""
+        reading = self.reading
+        return super().available and reading is not None and reading.available
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """The sensor's IPMI type, health and asserted states (thresholds crossed, presence, failures)."""
+        reading = self.reading
+        if reading is None:
+            return {}
+        return {"sensor_type": reading.sensor_type, "health": reading.health, "states": list(reading.states)}
+
+
+def reading_group(reading: Reading) -> str:
+    """The group a BMC sensor belongs to, from its unit (or its IPMI type when it has no unit)."""
+    if reading.kind == "discrete":
+        return GROUP_STATUS_SENSORS
+    if reading.unit in ("°C", "°F", "K") or reading.sensor_type == "Temperature":
+        return GROUP_TEMPERATURES
+    if reading.unit == "RPM" or reading.sensor_type == "Fan":
+        return GROUP_FANS
+    if reading.unit == "V" or reading.sensor_type == "Voltage":
+        return GROUP_VOLTAGES
+    if reading.unit in ("A", "W", "VA") or reading.sensor_type in ("Current", "Power Supply", "Power Unit"):
+        return GROUP_POWER_READINGS
+    return GROUP_STATUS_SENSORS
+
+
+def shown_groups(entry: IpmiConfigEntry) -> set[str]:
+    """The groups the Configure form has turned on."""
+    return set(entry.options.get(CONF_GROUPS, DEFAULT_GROUPS))
+
+
+# {key: (group, or None for always shown; function that makes the entity)}
+type EntityFactories = dict[str, tuple[str | None, Callable[[], Entity]]]
+
+
+@callback
+def async_add_when_present(
+    entry: IpmiConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+    platform: str,
+    factories: Callable[[IpmiCoordinator], EntityFactories],
+) -> None:
+    """Add each entity `factories(coordinator)` names, now and after every update that names a new one.
+
+    An entity in a group the Configure form hides isn't added, and is removed from the entity registry if an
+    earlier setup added it.
+    """
+    coordinator = entry.runtime_data
+    groups = shown_groups(entry)
+    registry = er.async_get(coordinator.hass)
+    known: set[str] = set()
+
+    @callback
+    def add_new() -> None:
+        if coordinator.data is None:
+            return
+        new: list[Entity] = []
+        for key, (group, make) in factories(coordinator).items():
+            if key in known:
+                continue
+            known.add(key)
+            entity = make()
+            if group is None or group in groups:
+                new.append(entity)
+            elif entity.unique_id and (entity_id := registry.async_get_entity_id(platform, DOMAIN, entity.unique_id)):
+                registry.async_remove(entity_id)
+        if new:
+            async_add_entities(new)
+
+    add_new()
+    entry.async_on_unload(coordinator.async_add_listener(add_new))

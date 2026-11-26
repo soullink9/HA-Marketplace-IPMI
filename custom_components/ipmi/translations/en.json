@@ -1,0 +1,251 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a server",
+        "description": "Connect to the server's BMC (its IPMI management controller) over the network. The BMC needs IPMI over LAN turned on (on ASRock Rack boards: Settings → Services, or the BIOS's Server Mgmt page).",
+        "data": {
+          "host": "BMC address",
+          "port": "Port",
+          "username": "User name",
+          "password": "Password"
+        },
+        "data_description": {
+          "host": "The IP address or host name of the BMC, not of the server's own operating system.",
+          "port": "IPMI over LAN uses UDP port 623 unless it was changed.",
+          "username": "A BMC user with the Administrator role can use every control. An Operator can use the power controls; a User can only read.",
+          "password": "The BMC user's password."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Log in to the BMC again",
+        "description": "The BMC at {host} turned down the saved user name or password.",
+        "data": {
+          "username": "User name",
+          "password": "Password"
+        }
+      },
+      "reconfigure": {
+        "title": "Change the BMC's address or login",
+        "data": {
+          "host": "BMC address",
+          "port": "Port",
+          "username": "User name",
+          "password": "Password"
+        },
+        "data_description": {
+          "host": "The IP address or host name of the BMC.",
+          "port": "IPMI over LAN uses UDP port 623 unless it was changed."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "No answer from the BMC. Check the address and port, and that IPMI over LAN is turned on.",
+      "invalid_auth": "The BMC turned down the user name or password, or the user isn't allowed to use IPMI over LAN."
+    },
+    "abort": {
+      "already_configured": "This server is already set up. If its BMC moved to a new address, the address has been updated.",
+      "reauth_successful": "Logged in again.",
+      "reconfigure_successful": "Saved.",
+      "wrong_server": "That BMC belongs to a different server than this entry."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "IPMI settings",
+        "data": {
+          "scan_interval": "Update every",
+          "groups": "Show these"
+        },
+        "data_description": {
+          "scan_interval": "How often to read the BMC. Each update reads every sensor, one request per sensor.",
+          "groups": "Choose what this server's device shows. Powered on, Problem and Health are always there. Hiding a group removes its entities; showing it again brings them back with their history. Fan control is for ASRock Rack boards only: read the Fan control page of the documentation before turning it on, because in manual mode the BMC no longer speeds the fans up when the server gets hot."
+        }
+      }
+    }
+  },
+  "selector": {
+    "groups": {
+      "options": {
+        "temperatures": "Temperatures",
+        "fans": "Fan speeds (RPM and duty)",
+        "voltages": "Voltages",
+        "power_readings": "Power, current and PSU readings",
+        "status_sensors": "Status sensors (PSU status, intrusion, PROCHOT, THERMTRIP...)",
+        "chassis_status": "Chassis status (intrusion, cooling, drive and power faults)",
+        "event_log": "Event log (last event, event entity, clear button)",
+        "power_controls": "Power controls (power switch; on, shut down, off, reset, power cycle buttons)",
+        "advanced_controls": "Advanced controls (next boot device, after a power cut, identify LED, NMI, restart BMC)",
+        "bmc_details": "BMC details (firmware, BIOS version, IP address, power-on hours)",
+        "fan_control": "Fan control (ASRock Rack: fan mode and duty per fan)"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "power": {
+        "name": "Powered on"
+      },
+      "problem": {
+        "name": "Problem"
+      },
+      "chassis_intrusion": {
+        "name": "Chassis intrusion"
+      },
+      "cooling_fault": {
+        "name": "Cooling fault"
+      },
+      "drive_fault": {
+        "name": "Drive fault"
+      },
+      "power_fault": {
+        "name": "Power fault"
+      },
+      "power_overload": {
+        "name": "Power overload"
+      },
+      "power_interlock": {
+        "name": "Power interlock"
+      },
+      "front_panel_lockout": {
+        "name": "Front panel buttons"
+      }
+    },
+    "button": {
+      "power_on": {
+        "name": "Power on"
+      },
+      "shutdown": {
+        "name": "Shut down"
+      },
+      "power_off": {
+        "name": "Power off (force)"
+      },
+      "reset": {
+        "name": "Reset"
+      },
+      "power_cycle": {
+        "name": "Power cycle"
+      },
+      "diagnostic_interrupt": {
+        "name": "Diagnostic interrupt (NMI)"
+      },
+      "clear_event_log": {
+        "name": "Clear event log"
+      },
+      "reset_bmc": {
+        "name": "Restart BMC"
+      }
+    },
+    "event": {
+      "event_log": {
+        "name": "Event log",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "ok": "Information",
+              "warning": "Warning",
+              "critical": "Critical",
+              "failed": "Failure"
+            }
+          }
+        }
+      }
+    },
+    "number": {
+      "fan_duty_control": {
+        "name": "{fan} duty control"
+      }
+    },
+    "select": {
+      "power_restore_policy": {
+        "name": "After a power cut",
+        "state": {
+          "always_off": "Stay off",
+          "previous": "Restore the previous state",
+          "always_on": "Power on"
+        }
+      },
+      "boot_device": {
+        "name": "Next boot device",
+        "state": {
+          "default": "BIOS boot order",
+          "network": "Network (PXE)",
+          "hard_disk": "Hard disk",
+          "safe_mode": "Hard disk, safe mode",
+          "optical": "CD/DVD",
+          "removable": "Removable drive (USB)",
+          "bios_setup": "BIOS setup"
+        }
+      },
+      "fan_mode": {
+        "name": "Fan mode",
+        "state": {
+          "auto": "Automatic (BMC)",
+          "manual": "Manual"
+        }
+      }
+    },
+    "sensor": {
+      "health": {
+        "name": "Health",
+        "state": {
+          "ok": "OK",
+          "warning": "Warning",
+          "critical": "Critical",
+          "failed": "Failed"
+        }
+      },
+      "power_consumption": {
+        "name": "Power consumption"
+      },
+      "last_event": {
+        "name": "Last event"
+      },
+      "last_event_time": {
+        "name": "Last event time"
+      },
+      "event_log_entries": {
+        "name": "Event log entries"
+      },
+      "power_on_hours": {
+        "name": "Power-on hours"
+      },
+      "bmc_firmware": {
+        "name": "BMC firmware"
+      },
+      "bios_version": {
+        "name": "BIOS version"
+      },
+      "bmc_ip_address": {
+        "name": "BMC IP address"
+      },
+      "bmc_mac_address": {
+        "name": "BMC MAC address"
+      },
+      "fan_duty": {
+        "name": "{fan} duty"
+      }
+    },
+    "switch": {
+      "power_switch": {
+        "name": "Power"
+      },
+      "identify": {
+        "name": "Identify LED"
+      }
+    }
+  },
+  "exceptions": {
+    "auth_failed": {
+      "message": "The BMC turned down the login: {error}"
+    },
+    "update_failed": {
+      "message": "Couldn't read the BMC: {error}"
+    },
+    "command_failed": {
+      "message": "The BMC didn't carry out the command: {error}"
+    }
+  }
+}

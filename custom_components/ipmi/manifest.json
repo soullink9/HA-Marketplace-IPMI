@@ -1,0 +1,26 @@
+{
+  "domain": "ipmi",
+  "name": "IPMI",
+  "categories": [
+    "computers_network.nas_servers",
+    "computers_network.monitoring"
+  ],
+  "codeowners": [
+    "@soullink9"
+  ],
+  "config_flow": true,
+  "connectivity": [
+    "network"
+  ],
+  "documentation": "https://github.com/soullink9/HA-Marketplace-IPMI",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/soullink9/HA-Marketplace-IPMI/issues",
+  "loggers": [
+    "pyghmi"
+  ],
+  "requirements": [
+    "pyghmi==1.6.19"
+  ],
+  "version": "0.1.0"
+}

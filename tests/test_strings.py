@@ -1,0 +1,121 @@
+"""Every name, label and icon the integration needs is in translations/en.json and icons.json, and nothing there is
+left over. Reads the source, so it needs no Home Assistant.
+
+Run:  python3 tests/test_strings.py   (prints PASS/FAIL per check, exits non-zero if any failed)
+"""
+
+import json
+from pathlib import Path
+import re
+import sys
+import types
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "custom_components" / "ipmi"
+for name, path in (("custom_components", ROOT / "custom_components"), ("custom_components.ipmi", SOURCE)):
+    package = types.ModuleType(name)
+    package.__path__ = [str(path)]
+    sys.modules[name] = package
+from custom_components.ipmi import const  # noqa: E402
+
+FAILURES = []
+STRINGS = json.loads((SOURCE / "translations" / "en.json").read_text())
+ICONS = json.loads((SOURCE / "icons.json").read_text())
+PLATFORMS = ("binary_sensor", "button", "event", "number", "select", "sensor", "switch")
+
+
+def check(ok, message):
+    """Print one result and remember failures."""
+    print(("PASS " if ok else "FAIL ") + message)
+    if not ok:
+        FAILURES.append(message)
+
+
+def translation_keys(platform):
+    """The translation keys a platform's code uses: description keys and keys passed to IpmiEntity."""
+    code = (SOURCE / f"{platform}.py").read_text()
+    keys = set(re.findall(r'\bkey="(\w+)"', code))
+    keys |= set(re.findall(r'super\(\).__init__\(coordinator, "(\w+)"\)', code))
+    return keys
+
+
+def test_entities():
+    """Each entity's name and icon, and nothing unused."""
+    for platform in PLATFORMS:
+        used = translation_keys(platform)
+        named = set(STRINGS["entity"].get(platform, {}))
+        iconed = set(ICONS["entity"].get(platform, {}))
+        check(used, f"{platform}: found its entities ({len(used)})")
+        check(used <= named, f"{platform}: every entity has a name {sorted(used - named) or ''}")
+        check(used <= iconed, f"{platform}: every entity has an icon {sorted(used - iconed) or ''}")
+        check(
+            named <= used and iconed <= used,
+            f"{platform}: no unused names or icons {sorted((named | iconed) - used) or ''}",
+        )
+        for key, entry in STRINGS["entity"].get(platform, {}).items():
+            check(bool(entry.get("name")), f"{platform}.{key}: name not empty")
+
+
+def test_states():
+    """Every option and state shown has a label."""
+    entity = STRINGS["entity"]
+    check(set(entity["sensor"]["health"]["state"]) == set(const.HEALTH_STATES), "Health: every state has a label")
+    event_types = entity["event"]["event_log"]["state_attributes"]["event_type"]["state"]
+    check(set(event_types) == set(const.HEALTH_STATES), "Event log: every event type has a label")
+    check(
+        set(entity["select"]["power_restore_policy"]["state"]) == set(const.RESTORE_POLICIES.values()),
+        "After a power cut: every option has a label",
+    )
+    check(set(entity["select"]["boot_device"]["state"]) == set(const.BOOT_DEVICES), "Next boot device: every option")
+    check(
+        set(const.BOOT_DEVICE_NAMES.values()) <= set(const.BOOT_DEVICES),
+        "every boot device pyghmi reports maps to an option",
+    )
+    check(set(entity["select"]["fan_mode"]["state"]) == {"auto", "manual"}, "Fan mode: both options")
+    check(set(STRINGS["selector"]["groups"]["options"]) == set(const.GROUPS), "Configure form: every group has a label")
+    check(const.GROUP_FAN_CONTROL not in const.DEFAULT_GROUPS, "fan control is off until chosen")
+
+
+def test_forms_and_errors():
+    """The setup and Configure forms' fields, and the error messages the code raises."""
+    flow = (SOURCE / "config_flow.py").read_text()
+    for step in ("user", "reauth_confirm", "reconfigure"):
+        check(step in STRINGS["config"]["step"], f"config step {step} has text")
+        check(f'step_id="{step}"' in flow, f"config step {step} exists in the flow")
+    for field in ("host", "port", "username", "password"):
+        check(field in STRINGS["config"]["step"]["user"]["data"], f"setup form: {field} has a label")
+    for error in set(re.findall(r'"base": "(\w+)"', flow)):
+        check(error in STRINGS["config"]["error"], f"form error {error} has text")
+    for reason in set(re.findall(r'reason="(\w+)"', flow)) | {"already_configured", "reauth_successful"}:
+        check(reason in STRINGS["config"]["abort"], f"abort reason {reason} has text")
+    options = STRINGS["options"]["step"]["init"]["data"]
+    check(set(options) == {const.CONF_SCAN_INTERVAL, const.CONF_GROUPS}, "Configure form: every field has a label")
+    code = "".join(path.read_text() for path in SOURCE.glob("*.py"))
+    used = set(re.findall(r'translation_key="(\w+)"', code))
+    check(
+        used <= set(STRINGS["exceptions"]),
+        f"every error message raised has text {sorted(used - set(STRINGS['exceptions'])) or ''}",
+    )
+
+
+def test_manifest():
+    """The manifest has what Home Assistant and the Marketplace need, and the library is pinned."""
+    manifest = json.loads((SOURCE / "manifest.json").read_text())
+    check(manifest["domain"] == const.DOMAIN, "manifest domain matches the code")
+    check(all(re.fullmatch(r"[\w.-]+==[\w.]+", req) for req in manifest["requirements"]), "requirements pinned (==)")
+    check(manifest["iot_class"] == "local_polling" and manifest["config_flow"], "local polling, set up from the UI")
+    hacs = json.loads((ROOT / "hacs.json").read_text())
+    check(hacs["homeassistant"] == "2026.11.0", "Marketplace: needs Home Assistant 2026.11")
+
+
+if __name__ == "__main__":
+    test_entities()
+    test_states()
+    test_forms_and_errors()
+    test_manifest()
+    print()
+    if FAILURES:
+        print(f"{len(FAILURES)} FAILED")
+        sys.exit(1)
+    print("All checks passed.")

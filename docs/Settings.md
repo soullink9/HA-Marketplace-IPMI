@@ -1,0 +1,38 @@
+# Settings
+
+Open them with **Settings → Devices & services → IPMI → ⚙ Configure** on a server's entry. Each server has its own
+settings. Saving reloads that server's entities straight away.
+
+## Update every
+
+How often Home Assistant reads the BMC, in seconds (10 to 3600, default 30). Each update reads every sensor, one
+request per sensor, so a board with 40 sensors gets about 45 small requests. BMCs are slow computers: 30 seconds is
+gentle on them. Power-on hours and the BMC's network settings are read every 10 minutes; the event log's entries are
+only fetched when the log changes.
+
+## Show these
+
+The groups of entities this server shows. Powered on, Problem and Health are always there.
+
+| Group | Shown by default | What's in it |
+|---|---|---|
+| Temperatures | Yes | Every temperature sensor |
+| Fan speeds | Yes | Fan RPM sensors, and each fan header's duty on ASRock Rack boards |
+| Voltages | Yes | Every voltage sensor |
+| Power, current and PSU readings | Yes | PSU power, current and input voltage; DCMI power consumption |
+| Status sensors | Yes | The BMC's state sensors: PSU status, AC lost, intrusion, PROCHOT, THERMTRIP, and any other sensor that doesn't fit a group above |
+| Chassis status | Yes | Chassis intrusion, cooling, drive and power faults, overload, interlock, front panel lockout |
+| Event log | Yes | Last event, Last event time, Event log entries, the Event log entity, Clear event log |
+| Power controls | Yes | Power switch; Power on, Shut down, Power off (force), Reset, Power cycle buttons |
+| Advanced controls | Yes | Next boot device, After a power cut, Identify LED, Diagnostic interrupt, Restart BMC |
+| BMC details | Yes | BMC firmware, BIOS version, BMC IP and MAC address, Power-on hours |
+| Fan control | **No** | ASRock Rack only: Fan mode and a duty control per fan header |
+
+Hiding a group removes its entities from Home Assistant (they don't stay behind as unavailable). Showing it again
+brings them back with the same entity IDs, so their history and your automations still work.
+
+A group only shows what the BMC has: a board without PSU sensors has nothing under Power readings, and the Fan
+control group does nothing on other makes.
+
+**Fan control** is off until you turn it on because in manual mode the BMC no longer speeds the fans up when the
+server gets hot: your automation has to. Read [ASRock Rack](ASRock-Rack.md) first.
