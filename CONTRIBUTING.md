@@ -141,6 +141,32 @@ to the address they can reach (`http://gitea-server:3000`); both workflows and t
 Keep every tag on Gitea: the push mirror makes GitHub's tags match Gitea's, so a tag missing from Gitea is deleted on
 GitHub, and the GitHub release on it turns into a draft.
 
+## The Marketplace listing
+
+The Marketplace installs from the public copy on GitHub. What it needs, and where it lives here:
+
+| Requirement | Where |
+|---|---|
+| `hacs.json` at the root with `name`, and the oldest Home Assistant (`homeassistant`) | `hacs.json` |
+| One integration in `custom_components/`, its `manifest.json` with `domain`, `name`, `version`, `documentation`, `issue_tracker`, `codeowners`, and one to three known `categories` | `custom_components/ipmi/manifest.json` |
+| Its icon in `brand/icon.png` (and `icon@2x.png`) inside the integration folder | `custom_components/ipmi/brand/` |
+| A `README.md` at the root | `README.md` (parts wrapped in `ha-marketplace:exclude` comments are only shown on GitHub) |
+| The HACS action passing with nothing ignored, and hassfest passing | `.github/workflows/validate.yml`, `.github/workflows/ci.yml` |
+| A published GitHub release whose tag matches the manifest's `version` | `.github/workflows/release.yml` (from Gitea's tags) |
+| On GitHub: a description, topics, and issues turned on | the GitHub repository's settings (not in the code) |
+
+`tests/test_strings.py` checks the files' part of this. Until it's in the default catalog, anyone can add it from
+its link (the Marketplace button in the README).
+
+To get it into the default catalog, once the above is true on GitHub:
+
+1. Fork [hacs/default](https://github.com/hacs/default) and branch from `master`.
+2. Add `"soullink9/HA-Marketplace-IPMI"` to the `integration` file, in alphabetical order.
+3. Open the pull request from your own account and fill in its template: links to the latest release, a passing
+   Validate (HACS action) run and a passing hassfest run (the CI workflow's hassfest job).
+
+After it's merged, the Marketplace picks it up within about ten hours. Releases after that need nothing more.
+
 ## Reporting bugs
 
 [Open an issue](https://github.com/soullink9/HA-Marketplace-IPMI/issues/new/choose) with your Home Assistant version, the integration's version,

@@ -1,11 +1,26 @@
 # Installation
 
+**Needs:** Home Assistant **2026.11 or newer**. IPMI follows the latest Home Assistant release only, and each release
+says in the Marketplace which Home Assistant it needs, so the Marketplace never offers you one your Home Assistant
+can't run.
+
 ## 1. Install the integration
 
-- **From the Marketplace** (Home Assistant 2026.11 and newer): **Settings → Marketplace**, search for **IPMI** and
-  install it, then restart Home Assistant.
-- **By hand:** download `ipmi.zip` from the latest release, unzip it into `/config/custom_components/` (you get
-  `/config/custom_components/ipmi/`), and restart Home Assistant.
+### From the Marketplace
+
+Open **Settings → Marketplace**, search for **IPMI** and install it. The first install needs no restart. Updates
+show up under **Settings → Updates**; each update needs a restart, which the Marketplace offers as a repair.
+
+If it isn't listed yet, add it from its link instead:
+[open this repository in the Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=soullink9&repository=HA-Marketplace-IPMI&category=integration),
+or add `https://github.com/soullink9/HA-Marketplace-IPMI` as a repository of type Integration. Adding from a link
+needs Home Assistant to be connected to GitHub.
+
+### By hand
+
+Download `ipmi.zip` from the latest release, unzip it into `/config/custom_components/` (you get
+`/config/custom_components/ipmi/manifest.json`), and restart Home Assistant. To update, replace the whole folder with
+the new version and restart.
 
 Home Assistant installs the one library it needs, [pyghmi](https://opendev.org/x/pyghmi), the first time you add a
 server.
@@ -46,3 +61,8 @@ password changes, Home Assistant asks for the new one; to change the address or 
 integration entry.
 
 Next: [Settings](Settings.md) to choose what each server shows.
+
+## Removing
+
+1. **Settings → Devices & services → IPMI → ⋮ → Delete** on each server's entry.
+2. Remove the integration in the Marketplace (or delete the `custom_components/ipmi` folder) and restart.

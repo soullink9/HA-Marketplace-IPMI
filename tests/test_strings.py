@@ -107,6 +107,35 @@ def test_manifest():
     check(manifest["iot_class"] == "local_polling" and manifest["config_flow"], "local polling, set up from the UI")
     hacs = json.loads((ROOT / "hacs.json").read_text())
     check(hacs["homeassistant"] == "2026.11.0", "Marketplace: needs Home Assistant 2026.11")
+    check(bool(hacs.get("name")), "Marketplace: hacs.json has a name")
+    required = ("domain", "name", "version", "documentation", "issue_tracker", "codeowners")
+    check(all(manifest.get(key) for key in required), "Marketplace: the manifest has every key it requires")
+    check(re.fullmatch(r"[a-z0-9_-]+", manifest["domain"]) is not None, "Marketplace: the domain is allowed")
+    categories = manifest.get("categories", [])
+    check(
+        1 <= len(categories) <= 3 and len(set(categories)) == len(categories),
+        f"Marketplace: one to three categories, no repeats ({categories})",
+    )
+    check(
+        all(re.fullmatch(r"[a-z_]+(\.[a-z_]+)?", category) for category in categories),
+        "Marketplace: categories are written as Home Assistant's",
+    )
+    folders = [
+        path.name for path in (ROOT / "custom_components").iterdir() if path.is_dir() and path.name != "__pycache__"
+    ]
+    check(folders == [manifest["domain"]], f"Marketplace: one integration in custom_components/ ({folders})")
+    check((SOURCE / "brand" / "icon.png").is_file(), "Marketplace: brand/icon.png")
+    check(manifest["documentation"].endswith("/HA-Marketplace-IPMI"), "Marketplace: documentation is the repository")
+    check(manifest["issue_tracker"] == manifest["documentation"] + "/issues", "Marketplace: issues on GitHub")
+    readme = (ROOT / "README.md").read_text()
+    check(
+        "repository=HA-Marketplace-IPMI&category=integration" in readme and "domain=ipmi" in readme,
+        "README: Marketplace and setup buttons point here",
+    )
+    check(
+        readme.count("ha-marketplace:exclude-start") == readme.count("ha-marketplace:exclude-end"),
+        "README: GitHub-only sections are closed",
+    )
 
 
 if __name__ == "__main__":

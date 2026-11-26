@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.1 (2026-11-26)
+
+Ready for the Home Assistant Marketplace. Nothing changes in how the integration works.
+
+- The README has buttons to open this repository in the Marketplace and to start setting up IPMI, and
+  [Installation](docs/Installation.md) explains installing, updating and removing it through the Marketplace,
+  including adding it from its link before it's in the default catalog.
+- Developer-only links in the README are hidden in the Marketplace.
+
+### Repository
+
+- [CONTRIBUTING.md](CONTRIBUTING.md) lists what the Marketplace requires, where each part lives, and how to submit the
+  repository to the default catalog.
+- `tests/test_strings.py` checks the Marketplace's file requirements: `hacs.json`, the manifest's required keys and
+  categories, one integration folder, the icon, and the README's buttons.
+
 ## 0.1.0 (2026-11-26)
 
 Initial release.
