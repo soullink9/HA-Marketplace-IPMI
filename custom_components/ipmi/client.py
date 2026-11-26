@@ -50,6 +50,7 @@ from .const import (
     CMD_GET_DEVICE_ID,
     CMD_GET_POH_COUNTER,
     CMD_GET_SEL_INFO,
+    CMD_GET_SENSOR_READING,
     CMD_GET_SYSTEM_GUID,
     CMD_GET_SYSTEM_INFO,
     CMD_RESERVE_SEL,
@@ -62,7 +63,9 @@ from .const import (
     NETFN_ASROCK,
     NETFN_CHASSIS,
     NETFN_DCMI,
+    NETFN_SENSOR,
     NETFN_STORAGE,
+    NO_ANSWER_CODE,
     RESTORE_POLICIES,
     SEL_KEEP,
 )
@@ -396,7 +399,7 @@ def describe_event(record: dict[str, Any]) -> dict[str, Any]:
 def _reading_from(raw: Any) -> Reading:
     """A pyghmi SensorReading as a Reading."""
     value = raw.value
-    if isinstance(value, float) and value != value:  # NaN
+    if not isinstance(value, int | float) or isinstance(value, bool) or value != value:  # missing, NaN or not a number
         value = None
     return Reading(
         name=str(raw.name).strip(),
@@ -452,13 +455,17 @@ class IpmiClient:
         return self._command
 
     def _drop_session(self) -> None:
-        """Forget a session that stopped answering; the next call logs in again."""
+        """Log out and forget the session; the next call logs in again."""
         command, self._command = self._command, None
-        if command is not None:
-            try:
-                command.ipmi_session.logout()
-            except Exception:  # noqa: BLE001  (the session is already broken; nothing to do about it)
-                LOGGER.debug("Logging out of a broken session to %s failed", self.host, exc_info=True)
+        if command is None:
+            return
+        session = command.ipmi_session
+        try:
+            session.logout()
+        except Exception:  # noqa: BLE001  (the session is already broken; nothing to do about it)
+            LOGGER.debug("Logging out of a broken session to %s failed", self.host, exc_info=True)
+        finally:
+            _forget_session(session)
 
     def _run(self, func: Any) -> Any:
         """Run func(command) with the lock held, turning pyghmi's errors into ours."""
@@ -606,8 +613,12 @@ class IpmiClient:
     def _read_sensors(self, command: Any) -> dict[str, Reading]:
         """Every sensor in the BMC's SDR, keyed by name (a repeated name gets " 2", " 3"...)."""
         readings: dict[str, Reading] = {}
-        for raw in command.get_sensor_data():
-            reading = _reading_from(raw)
+        for raw in self._sensor_readings(command):
+            try:
+                reading = _reading_from(raw)
+            except MALFORMED as error:
+                LOGGER.debug("Skipping a sensor on %s whose reading can't be used: %r", self.host, error)
+                continue
             if not reading.name:
                 continue
             key, count = reading.name, 1
@@ -616,6 +627,41 @@ class IpmiClient:
                 key = f"{reading.name} {count}"
             readings[key] = reading
         return readings
+
+    def _sensor_readings(self, command: Any) -> Any:
+        """pyghmi's get_sensor_data, but one sensor at a time: a sensor the BMC won't read, or whose reading pyghmi
+        can't decode, is skipped instead of ending the read for every sensor after it.
+        """
+        command.init_sdr()
+        sdr = command._sdr  # noqa: SLF001  (pyghmi has no public way to read one sensor by number)
+        for number in sdr.get_sensor_numbers():
+            sensor = sdr.sensors[number]
+            try:
+                reply = command.raw_command(
+                    netfn=NETFN_SENSOR,
+                    command=CMD_GET_SENSOR_READING,
+                    rslun=sensor.sensor_lun,
+                    data=(sensor.sensor_number,),
+                )
+                if "error" in reply:
+                    code = reply.get("code") or 0
+                    if code in (0, NO_ANSWER_CODE):  # the BMC stopped answering: let the whole update fail
+                        raise pyghmi_exceptions.IpmiException(reply["error"])
+                    LOGGER.debug(
+                        "%s didn't read sensor %s: %s", self.host, getattr(sensor, "name", number), reply["error"]
+                    )
+                    continue
+                reading = sensor.decode_sensor_reading(command, reply["data"])
+            except MALFORMED as error:
+                LOGGER.debug("Skipping sensor %s on %s: %r", getattr(sensor, "name", number), self.host, error)
+                continue
+            yield reading
+        # Sensors pyghmi's maker-specific support adds (none for most boards, ASRock Rack included)
+        try:
+            command.oem_init()
+            yield from list(command._oem.get_sensor_data())  # noqa: SLF001
+        except MALFORMED as error:
+            LOGGER.debug("Skipping the maker-specific sensors on %s: %r", self.host, error)
 
     def _read_sel(self, command: Any) -> SelState:
         """The event log's size, and its entries when it has changed since the last read.
@@ -819,6 +865,23 @@ class IpmiClient:
 def _health_rank(health: str) -> int:
     """Order for health words, best first."""
     return ["ok", "warning", "critical", "failed"].index(health)
+
+
+def _forget_session(session: Any) -> None:
+    """Make sure pyghmi never hands a logged-out session to the next login to the same BMC.
+
+    pyghmi keeps every session it starts in Session.initting_sessions, keyed by (BMC, user, password, port, Kg), and
+    is meant to drop it once the login is under way; but it builds that key from the user name and password as given
+    for the lookup and as bytes for the removal, so the entry stays. After a logout, the next Command to the same BMC
+    with the same login is given that dead session back, and its first command fails inside pyghmi with
+    "'<' not supported between instances of 'float' and 'NoneType'". That is what happened when Home Assistant set
+    up a server just after the config flow had logged in to check it (and on every reload).
+    """
+    pending = getattr(type(session), "initting_sessions", None)
+    if isinstance(pending, dict):
+        for key, value in list(pending.items()):
+            if value is session:
+                pending.pop(key, None)
 
 
 def _classify(error: Exception) -> IpmiError:

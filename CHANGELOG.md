@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.2 (2026-11-26)
+
+Fixes setting up a server failing with "Couldn't read the BMC: unexpected reply from …: TypeError("'<' not supported
+between instances of 'float' and 'NoneType'")".
+
+- **Setup no longer fails right after adding a server.** The setup form logs in to check the BMC and logs out, and
+  Home Assistant then logs in again to set the server up. pyghmi (the IPMI library) kept the logged-out session and
+  handed it to that second login, whose first command then failed inside pyghmi. IPMI now clears that session out
+  when it logs out, so the next login (at setup, after a reload, or after a lost connection) starts afresh.
+- **One bad sensor no longer hides the rest.** Sensors are read one at a time: a sensor the BMC won't read, or
+  whose reading can't be decoded, is skipped (and logged at debug level), and every other sensor still shows. A
+  reading that isn't a number shows as unknown instead of failing the update.
+
+### Repository
+
+- `tests/test_pyghmi.py` runs the client with the real pyghmi against pyghmi's own test BMC, and logs in again
+  after a logout the way Home Assistant does; it reproduces this failure without the fix. CI runs it, so
+  `requirements-ci.txt` now also installs pyghmi (pinned and hashed, at the version the manifest pins).
+- `tests/test_client.py` checks a board with a sensor that can't be decoded and one the BMC won't read.
+
 ## 0.1.1 (2026-11-26)
 
 Ready for the Home Assistant Marketplace. Nothing changes in how the integration works.

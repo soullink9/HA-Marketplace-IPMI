@@ -47,6 +47,8 @@ class FakeSensor:
     health: int = Health.Ok
     unavailable: int = 0
     needs_power: bool = False  # no reading while the server is off (CPU, DIMM and fan sensors on most boards)
+    undecodable: bool = False  # a reading pyghmi's decoding trips over (as one sensor on Soul's X570D4U-2L2T did)
+    missing: bool = False  # listed in the SDR, but the BMC answers "not present" (0xCB) when it's read
 
 
 @dataclass
@@ -97,9 +99,13 @@ class FakeBmc:
 
 
 class FakeSession:
+    # pyghmi's Session.initting_sessions; like pyghmi 1.6.19, a session is never taken out of it on its own
+    initting_sessions = {}
+
     def __init__(self, bmc):
         self.bmc = bmc
         self.logged_out = False
+        FakeSession.initting_sessions[(id(bmc), len(FakeSession.initting_sessions))] = self
 
     def logout(self):
         self.logged_out = True
@@ -220,15 +226,26 @@ class Command:
         raise IpmiException("Invalid command", 0xC1)
 
     # --- pyghmi helpers -------------------------------------------------------------------------------------
-    def get_sensor_data(self):
+    def init_sdr(self):
         self._check()
         if self.fake.no_sdr:
             raise IpmiException("Invalid command", 0xC1)
-        for sensor in self.fake.sensors:
-            if sensor.needs_power and not self.fake.power_on:
-                yield FakeReading(sensor, unavailable=True)
-            else:
-                yield FakeReading(sensor)
+        self._sdr = FakeSdr(self.fake.sensors)
+
+    def oem_init(self):
+        self._oem = types.SimpleNamespace(get_sensor_data=lambda: iter(()))  # pyghmi's generic handler: none
+
+    def raw_command(self, netfn, command, bridge_request=(), data=(), rslun=0, **kwargs):
+        """pyghmi's raw_command: errors come back in the reply rather than raised. Only Get Sensor Reading."""
+        if not self.fake.reachable or self.ipmi_session.logged_out:
+            return {"error": "timeout", "code": 0xFFFF}
+        if (netfn, command) != (0x04, 0x2D):
+            return {"error": "Invalid command", "code": 0xC1}
+        sensor = self.fake.sensors[data[0]]
+        if sensor.missing:
+            return {"error": "Requested sensor, data, or record not present", "code": 0xCB}
+        unavailable = sensor.needs_power and not self.fake.power_on
+        return {"netfn": netfn + 1, "command": command, "code": 0, "data": (data[0], unavailable)}
 
     def set_power(self, powerstate, wait=False, bridge_request=None):
         self._check()
@@ -262,6 +279,28 @@ class Command:
     def get_net_configuration(self, channel=None, gateway_macs=True):
         self._check()
         return {"ipv4_address": "192.0.2.20/24", "mac_address": "a8:a1:59:00:00:01", "ipv4_configuration": "Static"}
+
+
+class FakeSdr:
+    """pyghmi.ipmi.sdr.SDR: sensor numbers, each with its record."""
+
+    def __init__(self, sensors):
+        self.sensors = {number: FakeSensorRecord(number, sensor) for number, sensor in enumerate(sensors)}
+
+    def get_sensor_numbers(self):
+        return iter(self.sensors)
+
+
+class FakeSensorRecord:
+    """pyghmi.ipmi.sdr.SDREntry for one sensor."""
+
+    def __init__(self, number, sensor):
+        self.sensor_number, self.sensor_lun, self.name, self.sensor = number, 0, sensor.name, sensor
+
+    def decode_sensor_reading(self, ipmicmd, reading):
+        if self.sensor.undecodable:
+            raise TypeError("'<' not supported between instances of 'float' and 'NoneType'")
+        return FakeReading(self.sensor, unavailable=bool(reading[1]))
 
 
 class FakeReading:

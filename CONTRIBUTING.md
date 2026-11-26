@@ -9,6 +9,7 @@ flows, and how to run the simulation. This page has the rules every change keeps
 python3 -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt
 ruff check && ruff format --check
 python3 tests/test_client.py
+python3 tests/test_pyghmi.py
 python3 tests/test_strings.py
 python3 tests/test_release.py
 python3 scripts/build_package.py
@@ -16,7 +17,7 @@ python3 scripts/build_package.py
 
 These need Python 3.14 and nothing else: IPMI supports only the latest Home Assistant (2026.11 and newer), which runs
 on 3.14, so that's what the workflows use. `test_client.py` runs the BMC client against fake BMCs (it stands in for
-pyghmi), `test_strings.py` checks every name, label and icon, `test_release.py` checks the release scripts and the
+pyghmi), `test_pyghmi.py` runs it with the real pyghmi against pyghmi's own test BMC, `test_strings.py` checks every name, label and icon, `test_release.py` checks the release scripts and the
 workflows, and `build_package.py` builds `dist/ipmi.zip` and checks it installs.
 
 Before a release, also run the whole integration in a real Home Assistant (CI can't: installing Home Assistant needs
@@ -60,6 +61,7 @@ The tests use these names:
 tests/
   fake_bmc.py             fake BMCs behind a stand-in for pyghmi
   test_client.py          the BMC client against the fake BMCs
+  test_pyghmi.py          the BMC client with the real pyghmi, against pyghmi's test BMC
   test_strings.py         names, labels and icons
   test_release.py         the release scripts and the workflows
   test_home_assistant.py  the whole integration in a real Home Assistant (run by hand before a release)

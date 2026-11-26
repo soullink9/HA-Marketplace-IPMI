@@ -93,6 +93,7 @@ jobs:
       - name: Run every test
         run: |
           python3 tests/test_client.py
+          python3 tests/test_pyghmi.py
           python3 tests/test_strings.py
           python3 tests/test_release.py
 

@@ -56,6 +56,7 @@ POWER_REFRESH_DELAY = 5
 # ---------------------------------------------------------------------------------------------------------------
 NETFN_CHASSIS = 0x00
 NETFN_APP = 0x06
+NETFN_SENSOR = 0x04
 NETFN_STORAGE = 0x0A
 NETFN_DCMI = 0x2C
 
@@ -70,11 +71,16 @@ CMD_COLD_RESET = 0x02
 CMD_GET_SYSTEM_GUID = 0x37
 CMD_GET_SYSTEM_INFO = 0x59
 
+CMD_GET_SENSOR_READING = 0x2D
+
 CMD_GET_SEL_INFO = 0x40
 CMD_CLEAR_SEL = 0x47
 CMD_RESERVE_SEL = 0x42
 
 CMD_DCMI_GET_POWER_READING = 0x02
+
+# The completion code pyghmi gives a command that got no answer at all (not an IPMI code)
+NO_ANSWER_CODE = 0xFFFF
 DCMI_GROUP = 0xDC
 
 # Chassis Control (table 28-4)

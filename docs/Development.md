@@ -15,6 +15,7 @@ tests/
 ├── README.md                   what each test checks
 ├── fake_bmc.py                 fake BMCs behind a stand-in for pyghmi
 ├── test_client.py              the BMC client against the fake BMCs (CI)
+├── test_pyghmi.py              the BMC client with the real pyghmi, against pyghmi's test BMC (CI)
 ├── test_strings.py             names, labels and icons are all there (CI)
 ├── test_release.py             the release scripts, telemetry and pinning in the workflows (CI)
 └── test_home_assistant.py      the whole integration in a real Home Assistant (before each release)
@@ -70,6 +71,7 @@ DCMI 1.5 section 6.6.1. The ASRock Rack fan commands are described in [ASRock Ra
 
 ```bash
 python3 tests/test_client.py
+python3 tests/test_pyghmi.py
 python3 tests/test_strings.py
 python3 tests/test_release.py
 python3 tests/test_home_assistant.py   # needs Home Assistant 2026.11 installed

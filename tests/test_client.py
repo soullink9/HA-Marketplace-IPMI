@@ -194,6 +194,43 @@ def test_odd_bmcs():
     check(not client.read(slow=False).chassis.power_on, "…and the power controls still work")
 
 
+def test_bad_sensors():
+    """One sensor the BMC won't read, or whose reading pyghmi can't decode, is skipped; everything else still works."""
+    bmc = fake_bmc.x570d4u(host="192.0.2.32")
+    bad, gone = bmc.sensors[1], bmc.sensors[2]
+    bad.undecodable = True
+    gone.missing = True
+    client = connect("192.0.2.32", "admin", "secret")
+    data = client.read(slow=True)
+    names = set(data.readings)
+    check(
+        bad.name not in names and gone.name not in names, f"the two bad sensors are skipped ({bad.name}, {gone.name})"
+    )
+    check(len(names) == len(bmc.sensors) - 2, f"…and every other sensor is read ({len(names)})")
+    check(data.chassis.power_on and data.health == "ok", "…and the update works")
+
+    weird = fake_bmc.FakeReading(fake_bmc.FakeSensor("Odd", "Temperature", "°C", value="n/a"))
+    check(ipmi_client._reading_from(weird).value is None, "a reading that isn't a number has no value")  # noqa: SLF001
+
+
+def test_login_again():
+    """Logging in again after a logout, as Home Assistant does right after the config flow, and on every reload.
+
+    Real pyghmi kept the logged-out session and handed it to the next login (tests/test_pyghmi.py checks that against
+    pyghmi itself); here, the client must take it out of pyghmi's list of logins in progress when it logs out.
+    """
+    fake_bmc.x570d4u(host="192.0.2.33")
+    flow = connect("192.0.2.33", "admin", "secret")
+    flow.read_info()
+    session = flow._command.ipmi_session  # noqa: SLF001
+    check(session in fake_bmc.FakeSession.initting_sessions.values(), "pyghmi lists the new session as logging in")
+    flow.close()
+    check(session not in fake_bmc.FakeSession.initting_sessions.values(), "…and the client takes it out on logout")
+    entry = connect("192.0.2.33", "admin", "secret")
+    check(entry.read(slow=True).chassis.power_on, "…so the next login works")
+    entry.close()
+
+
 def test_login():
     """Wrong login, nothing listening."""
     fake_bmc.x570d4u(host="192.0.2.21")
@@ -277,6 +314,8 @@ if __name__ == "__main__":
     test_x570d4u()
     test_generic()
     test_odd_bmcs()
+    test_bad_sensors()
+    test_login_again()
     test_login()
     test_percent_board()
     test_parsers()

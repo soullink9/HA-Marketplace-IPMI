@@ -397,9 +397,18 @@ def test_pinned():
             f"{name}: installs only the hashed requirements-ci.txt",
         )
     requirements = (ROOT / "requirements-ci.txt").read_text()
-    pins = re.findall(r"^([\w-]+)==([\w.]+)", requirements, re.M)
-    check(pins and all(name == "ruff" for name, _ in pins), f"requirements-ci.txt pins ruff to one version ({pins})")
-    check("--hash=sha256:" in requirements, "…with its hashes")
+    blocks = re.findall(r"^([\w-]+)==([\w.]+) \\\n((?:    --hash=sha256:[0-9a-f]{64}(?: \\)?\n)+)", requirements, re.M)
+    pins = {name: version for name, version, _ in blocks}
+    listed = re.findall(r"^[\w-]+", requirements, re.M)
+    check(
+        len(blocks) == len(listed) == len(pins), f"requirements-ci.txt pins each package once, with hashes ({listed})"
+    )
+    check("ruff" in pins, f"…ruff among them ({pins.get('ruff')})")
+    manifest = json.loads((ROOT / "custom_components/ipmi/manifest.json").read_text())
+    check(
+        [f"pyghmi=={pins.get('pyghmi')}"] == manifest["requirements"],
+        f"…and pyghmi at the version manifest.json pins ({pins.get('pyghmi')}, {manifest['requirements']})",
+    )
 
 
 if __name__ == "__main__":

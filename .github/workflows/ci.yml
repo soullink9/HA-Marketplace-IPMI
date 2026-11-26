@@ -53,6 +53,7 @@ jobs:
         with:
           python-version: "3.14"
       - run: python tests/test_client.py
+      - run: python tests/test_pyghmi.py
       - run: python tests/test_strings.py
       - run: python tests/test_release.py
       - name: Build ipmi.zip, and check it installs
