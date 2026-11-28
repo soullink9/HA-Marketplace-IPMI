@@ -52,10 +52,17 @@ Every button that turns a server off, resets it or power cycles it asks first.
 ![The Applications tab](images/dashboard-applications.png)
 
 Shown when TrueNAS Apps (1.5.0 or newer) is set up. Totals for your apps and TrueNAS, then every app with its status,
-CPU, memory and network use, Start/Stop, its logs, and a ⋮ menu (restart, recreate, update, details). Filter by
-status, search and sort; see storage pools, the apps using the most CPU, memory or network, available updates (with
+CPU, memory and network use, Start/Stop, its logs, and a ⋮ menu (restart, recreate, update, details). Pick a
+category on the left (Media, Games, Productivity, Development, Home Automation, AI, Networking, Security, Storage,
+Monitoring), filter by status, search and sort; see storage pools, the apps using the most CPU, memory or network, available updates (with
 an Install button), TrueNAS's CPU, memory and network graphs, and recent app events. Each app's icon is the one
 TrueNAS Apps' update entity shows.
+
+The categories are built in: IPMI knows the apps people commonly run on TrueNAS (Jellyfin, the *arr apps, Immich,
+Nextcloud, Paperless, Home Assistant, Traefik, Vaultwarden and many more) and files each by its TrueNAS app name, so
+there's nothing to set up. An app named like a known one, such as `paperless-ngx` or `jellyfin-2`, goes with it;
+any other app is under **Other**. Only categories that have an app are listed. To have an app added to a category,
+[open an issue](https://github.com/soullink9/HA-Marketplace-IPMI/issues).
 
 ## What IPMI can't read: the dashboard settings
 

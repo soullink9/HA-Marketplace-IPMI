@@ -28,6 +28,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 from homeassistant.util import slugify
 
+from .app_categories import ICONS, ORDER, app_category
 from .client import Reading
 from .const import (
     CONF_ASSET_TAG,
@@ -286,7 +287,14 @@ def truenas_model(hass: HomeAssistant, entry: Any) -> dict[str, Any] | None:
             app = app_id.removeprefix(prefix)
             kind = key.removeprefix(f"{app}_")
             if kind in APP_KINDS:
-                apps.setdefault(app, {"name": device.name_by_user or device.name or app, "device_id": device.id})
+                apps.setdefault(
+                    app,
+                    {
+                        "name": device.name_by_user or device.name or app,
+                        "device_id": device.id,
+                        "category": app_category(app),
+                    },
+                )
                 apps[app][kind] = item.entity_id
         elif key.startswith("pool_"):
             system["pools"].append({"entity_id": item.entity_id, "name": key.removeprefix("pool_")})
@@ -296,10 +304,12 @@ def truenas_model(hass: HomeAssistant, entry: Any) -> dict[str, Any] | None:
             system[key] = item.entity_id
     if not apps and len(system) == 2 and not system["pools"]:
         return None
+    used = {app["category"] for app in apps.values()}
     return {
         "entry_id": entry.entry_id,
         "name": entry.title,
         "apps": sorted(apps.values(), key=lambda app: app["name"].lower()),
+        "categories": [{"name": name, "icon": ICONS[name]} for name in ORDER if name in used],
         "system": system,
         "has_logs": hass.services.has_service(TRUENAS, "get_logs"),
     }

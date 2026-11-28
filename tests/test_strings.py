@@ -17,7 +17,7 @@ for name, path in (("custom_components", ROOT / "custom_components"), ("custom_c
     package = types.ModuleType(name)
     package.__path__ = [str(path)]
     sys.modules[name] = package
-from custom_components.ipmi import const  # noqa: E402
+from custom_components.ipmi import app_categories, const  # noqa: E402
 
 FAILURES = []
 STRINGS = json.loads((SOURCE / "translations" / "en.json").read_text())
@@ -168,12 +168,68 @@ def test_dashboard_files():
     check("require_admin: true" in script, "the dashboard is created for admins only")
 
 
+def test_app_categories():
+    """The Applications tab's built-in categories: Soul's apps each have one, other names go under Other."""
+    soul = [
+        "arr-dashboard",
+        "authentik",
+        "bill-fetcher",
+        "cloudflared",
+        "code-server",
+        "firefox",
+        "freshrss",
+        "gitea",
+        "gitea-watcher",
+        "gluetun",
+        "grimmory",
+        "home-assistant",
+        "immich",
+        "jellyfin",
+        "lidarr",
+        "linkwarden",
+        "minecraft-crafty",
+        "music-assistant",
+        "nextcloud",
+        "ollama",
+        "paperless",
+        "pinchflat",
+        "prowlarr",
+        "qbittorrent",
+        "radarr",
+        "radicale",
+        "read-me-a-book",
+        "recipes",
+        "romm",
+        "searxng",
+        "sonarr",
+        "sure-finance",
+        "traefik",
+        "trilium",
+        "TrueNAS",
+        "truenas-backup",
+        "twitch-multiview",
+        "vaultwarden",
+        "wyoming-protocol",
+        "zigbee-server",
+    ]
+    other = [app for app in soul if app_categories.app_category(app) == app_categories.OTHER]
+    check(not other, f"every app on Soul's TrueNAS has a category ({other or 'none left over'})")
+    known = [app for _, _, apps in app_categories.CATEGORIES for app in apps]
+    check(len(known) == len(set(known)), "no app is in two categories")
+    check(all(app == app.lower() for app in known), "app names written in lower case")
+    check(app_categories.app_category("paperless-ngx") == "Productivity", "a known name with a suffix: its category")
+    check(app_categories.app_category("Jellyfin_2") == "Media", "case and underscores don't matter")
+    check(app_categories.app_category("my-own-app") == "Other", "an unknown app: Other")
+    check(all(icon.startswith("mdi:") for icon in app_categories.ICONS.values()), "every category has an icon")
+
+
 if __name__ == "__main__":
     test_entities()
     test_states()
     test_forms_and_errors()
     test_manifest()
     test_dashboard_files()
+    test_app_categories()
     print()
     if FAILURES:
         print(f"{len(FAILURES)} FAILED")

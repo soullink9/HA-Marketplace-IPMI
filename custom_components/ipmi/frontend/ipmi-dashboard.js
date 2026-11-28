@@ -1106,10 +1106,13 @@ class IpmiAppsCard extends IpmiCard {
     </div>`;
 
     const filter = this.ui.filter || "all";
-    const counts = { all: apps.length, running, stopped, updates: updates.length };
-    const left = `<div class="grid" style="align-content:start"><ha-card><h3 style="margin-bottom:10px">Status</h3>
-      ${[["all", "All Applications", "mdi:cube-outline"], ["running", "Running", "mdi:play-circle-outline"], ["stopped", "Stopped", "mdi:stop-circle-outline"], ["updates", "Update Available", "mdi:download"]].map(([key, label, icon]) => `
-        <button class="side ${filter === key ? "on" : ""}" data-action="ui" data-value='{"filter":"${key}"}'><ha-icon icon="${icon}"></ha-icon><span class="grow">${label}</span><span class="count">${counts[key]}</span></button>`).join("")}</ha-card>
+    const categories = t.categories || [];
+    const category = categories.some((c) => c.name === this.ui.category) ? this.ui.category : null;
+    const sideButton = (on, value, icon, label, count) => `
+        <button class="side ${on ? "on" : ""}" data-action="ui" data-value='${esc(JSON.stringify({ category: value }))}'><ha-icon icon="${esc(icon)}"></ha-icon><span class="grow">${esc(label)}</span><span class="count">${count}</span></button>`;
+    const left = `<div class="grid" style="align-content:start"><ha-card><h3 style="margin-bottom:10px">Categories</h3>
+      ${sideButton(!category, null, "mdi:cube-outline", "All Applications", apps.length)}
+      ${categories.map((c) => sideButton(category === c.name, c.name, c.icon, c.name, apps.filter((a) => a.category === c.name).length)).join("")}</ha-card>
       ${sys.pools.length ? `<ha-card><h3 style="margin-bottom:10px">Storage</h3>${sys.pools.map((p) => {
         const used = numberOf(hass, p.entity_id);
         const tone = used === null ? "muted" : used >= 90 ? "error" : used >= 80 ? "warning" : "success";
@@ -1123,6 +1126,7 @@ class IpmiAppsCard extends IpmiCard {
       if (filter === "running" && state !== "running") return false;
       if (filter === "stopped" && !["stopped", "crashed"].includes(state)) return false;
       if (filter === "updates" && !this.hasUpdate(hass, a)) return false;
+      if (category && a.category !== category) return false;
       return !search || a.name.toLowerCase().includes(search);
     });
     const net = (a) => (inBase(hass, a.network_rx) || 0) + (inBase(hass, a.network_tx) || 0);

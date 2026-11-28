@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2 (2026-11-28)
+
+- **App categories on the Applications tab**, as in the concept: a Categories list on the left (Media, Games,
+  Productivity, Development, Home Automation, AI, Networking, Security, Storage, Monitoring, Other) with how many
+  apps each has; pick one to see only those apps. The categories are built in (`app_categories.py`), by TrueNAS app
+  name, covering about 150 common apps, so there's nothing to set up and no change to TrueNAS Apps; an unknown app is
+  under Other. `tests/test_strings.py` checks that every app on Soul's TrueNAS has a category.
+
 ## 0.2.1 (2026-11-28)
 
 - **Hidden entities show on the Home Lab dashboard.** Hiding IPMI's or TrueNAS Apps' entities in Home Assistant, to
