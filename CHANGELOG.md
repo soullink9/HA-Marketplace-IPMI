@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1 (2026-11-28)
+
+- **Hidden entities show on the Home Lab dashboard.** Hiding IPMI's or TrueNAS Apps' entities in Home Assistant, to
+  keep them off its automatic dashboards, also took them off the Home Lab dashboard, which then couldn't find the
+  servers' sensors and controls or the apps. Now only disabled entities (which have no state) and groups hidden in
+  Configure are left out. `tests/test_home_assistant.py` checks it with every entity hidden.
+
 ## 0.2.0 (2026-11-28)
 
 The Home Lab dashboard ([#1](https://github.com/soullink9/HA-Marketplace-IPMI/issues/1)). See

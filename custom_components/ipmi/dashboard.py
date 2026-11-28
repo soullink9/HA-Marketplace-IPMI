@@ -6,7 +6,8 @@
   frontend; it loads nothing from other sites and sends nothing anywhere.
 - The websocket command ipmi/dashboard gives the cards their model: each server's details and its entities sorted
   by what they are (power, temperatures, fans, controls...), and TrueNAS Apps' apps and system entities. Entities
-  that are disabled or in a hidden group aren't in it, so the dashboard shows only what's there.
+  that are disabled or in a group hidden in Configure aren't in it, so the dashboard shows only what's there.
+  Entities hidden in Home Assistant (to keep them off its automatic dashboards) are still in it.
 - The dashboard itself (Settings > Dashboards > Home Lab, admins only) is created once, by the frontend the first
   time an admin opens Home Assistant after IPMI is set up, through the same public calls the Dashboards page uses.
   If the user deletes it, it isn't created again.
@@ -154,7 +155,9 @@ def dashboard_model(hass: HomeAssistant) -> dict[str, Any]:
 
 
 def _shown(entry: er.RegistryEntry) -> bool:
-    return entry.disabled_by is None and entry.hidden_by is None
+    """Disabled entities have no state, so they're left out. Hidden ones stay: people hide them to keep them off
+    Home Assistant's automatic dashboards, and this dashboard is where they want to see them instead."""
+    return entry.disabled_by is None
 
 
 @callback

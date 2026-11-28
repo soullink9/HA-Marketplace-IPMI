@@ -14,8 +14,9 @@ up, your apps with their CPU, memory and network use, logs and updates.
 - **Administrators only.** It has the power buttons, so only admin users see it (the dashboard's *Admin only*
   setting, which you can change), and the data behind it is only given to admins.
 - **Always up to date.** It isn't a list of cards that goes stale: each time it opens it lays itself out from what
-  exists now. A server you add gets its own tab; hidden groups, disabled entities and servers you take off the
-  dashboard don't show. To change it by hand, open it, **⋮ → Edit dashboard → Take control**; from then on it is an
+  exists now. A server you add gets its own tab; groups hidden in Configure, disabled entities and servers you
+  take off the dashboard don't show. Entities you *hide* in Home Assistant still show here, so you can hide IPMI's
+  and TrueNAS Apps' entities to keep them off Home Assistant's automatic dashboards and see them only on this one. To change it by hand, open it, **⋮ → Edit dashboard → Take control**; from then on it is an
   ordinary dashboard that no longer follows your servers.
 - **Light and dark.** It uses your Home Assistant theme, so it follows the light/dark setting of your profile (by
   default, your device's).

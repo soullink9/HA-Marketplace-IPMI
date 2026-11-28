@@ -254,8 +254,20 @@ async def test_dashboard(hass, entry):
     cpu = hass.states.get(f"sensor.{PREFIX}_cpu_temp")
     check(cpu.attributes.get("upper_critical") == 95, f"CPU Temp's critical limit ({cpu.attributes})")
 
+    # Hide every entity, as people do to keep them off Home Assistant's automatic dashboards: still on this one
+    registry = er.async_get(hass)
+    own = er.async_entries_for_config_entry(registry, entry.entry_id)
+    for item in own:
+        registry.async_update_entity(item.entity_id, hidden_by=er.RegistryEntryHider.USER)
     model = dashboard.dashboard_model(hass)
     check(len(model["servers"]) == 1 and not model["created"], "one server in the dashboard model, not created yet")
+    hidden = model["servers"][0]
+    check(
+        hidden["entities"].get("power_on") == f"button.{PREFIX}_power_on" and len(hidden["temperatures"]) == 8,
+        f"hidden entities still on the dashboard ({len(hidden['temperatures'])} temperatures)",
+    )
+    for item in own:
+        registry.async_update_entity(item.entity_id, hidden_by=None)
     server = model["servers"][0]
     entities = server["entities"]
     check(server["asset_tag"] == "LAB-SRV-01", f"asset tag from the board ({server['asset_tag']})")
