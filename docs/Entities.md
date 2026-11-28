@@ -10,7 +10,9 @@ Every sensor in the BMC's sensor data records becomes an entity named as the BMC
 
 - **Numeric sensors** (temperatures, fans, voltages, currents, power) are sensors with Home Assistant's units and
   device classes, so they graph and convert like any other. Attributes: `sensor_type` (the IPMI type), `health`
-  (ok, warning, critical, failed) and `states` (thresholds crossed, e.g. "Upper critical threshold").
+  (ok, warning, critical, failed), `states` (thresholds crossed, e.g. "Upper critical threshold"), and the limits
+  the BMC checks the sensor against, where it has them: `lower_non_recoverable`, `lower_critical`,
+  `lower_non_critical`, `upper_non_critical`, `upper_critical`, `upper_non_recoverable` (read once per session).
 - **State sensors** (PSU status, AC lost, ChassisIntr, CPU_PROCHOT, CPU_THERMTRIP...) are problem binary sensors:
   on when the BMC rates what the sensor asserts as a warning or worse. The `states` attribute says what it asserts
   ("Presence detected", "Power Supply AC lost"...).
@@ -87,8 +89,21 @@ actions:
 ## BMC details
 
 BMC firmware, BIOS version (when the BIOS gives it to the BMC), BMC IP address, BMC MAC address (disabled by
-default), Power-on hours, and **Power consumption** on boards whose BMC measures it (DCMI). The X570D4U-2L2T has no
-DCMI power reading; with a PMBus PSU, use PSU1 PIN instead.
+default), and Power-on hours.
+
+## Power and energy
+
+In the Power readings group:
+
+- **Power consumption** (`sensor.<server>_power_consumption`, W): the server's draw. The BMC's DCMI power reading
+  where it has one; otherwise the power supplies' input power added up (PSU1 PIN + PSU2 PIN...), or their output
+  power if there's no input reading. The `source` attribute says which: `dcmi`, `psu_input` or `psu_output`. The
+  X570D4U-2L2T has no DCMI reading, so with a PSU on its PSU SMBus header this is PSU1 PIN.
+- **Energy** (`sensor.<server>_energy`, kWh, total increasing): Power consumption added up over time, ready for the
+  Energy dashboard (as an individual device). Gaps of more than 15 minutes (Home Assistant stopped, the BMC
+  unreachable) are skipped rather than guessed. It carries on from its last value after a restart.
+
+Both only exist when the board gives a power reading.
 
 ## Fan control (ASRock Rack)
 

@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any
 
 from homeassistant.components.sensor import (
+    RestoreSensor,
     SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
@@ -19,6 +20,7 @@ from homeassistant.const import (
     UnitOfApparentPower,
     UnitOfElectricCurrent,
     UnitOfElectricPotential,
+    UnitOfEnergy,
     UnitOfFrequency,
     UnitOfPower,
     UnitOfPressure,
@@ -26,17 +28,18 @@ from homeassistant.const import (
     UnitOfTime,
     UnitOfVolumeFlowRate,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .client import BmcData
+from .client import BmcData, system_power
 from .const import (
     GROUP_BMC_DETAILS,
     GROUP_EVENT_LOG,
     GROUP_FANS,
     GROUP_POWER_READINGS,
     HEALTH_STATES,
+    MAX_ENERGY_GAP,
 )
 from .coordinator import IpmiConfigEntry, IpmiCoordinator
 from .entity import EntityFactories, IpmiEntity, SdrEntity, async_add_when_present, reading_group
@@ -111,8 +114,10 @@ SENSORS: tuple[IpmiSensorDescription, ...] = (
         device_class=SensorDeviceClass.POWER,
         native_unit_of_measurement=UnitOfPower.WATT,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda coordinator, data: data.power_watts,
-        exists_fn=lambda coordinator, data: data.power_watts is not None,
+        # The BMC's DCMI power reading, or the power supplies' input power added up
+        value_fn=lambda coordinator, data: system_power(data)[0],
+        exists_fn=lambda coordinator, data: system_power(data)[0] is not None,
+        attributes_fn=lambda data: {"source": system_power(data)[1]},
     ),
     IpmiSensorDescription(
         key="last_event",
@@ -195,6 +200,8 @@ async def async_setup_entry(
         for key, reading in data.readings.items():
             if reading.kind == "numeric":
                 found[f"sdr_{key}"] = (reading_group(reading), lambda key=key: SdrSensor(coordinator, key))
+        if system_power(data)[0] is not None:
+            found["energy"] = (GROUP_POWER_READINGS, lambda: EnergySensor(coordinator))
         if data.fans:
             for header in data.fans.headers:
                 found[f"fan_duty_{header}"] = (GROUP_FANS, lambda header=header: FanDutySensor(coordinator, header))
@@ -226,6 +233,14 @@ class IpmiSensor(IpmiEntity, SensorEntity):
         return self.entity_description.attributes_fn(self.coordinator.data)
 
 
+DISPLAY_PRECISION = {
+    SensorDeviceClass.VOLTAGE: 2,
+    SensorDeviceClass.CURRENT: 2,
+    SensorDeviceClass.POWER: 0,
+    SensorDeviceClass.TEMPERATURE: 1,
+}
+
+
 class SdrSensor(SdrEntity, SensorEntity):
     """A numeric sensor from the BMC (CPU Temp, FAN1, 12V, PSU1 POUT...)."""
 
@@ -240,6 +255,8 @@ class SdrSensor(SdrEntity, SensorEntity):
         self._attr_native_unit_of_measurement = unit
         if reading.unit == "RPM":
             self._attr_icon = "mdi:fan"
+        # Home Assistant rounds volts to whole numbers by default, which hides 3.3 V vs 3.4 V; show what the BMC gives
+        self._attr_suggested_display_precision = 0 if reading.unit == "RPM" else DISPLAY_PRECISION.get(device_class)
 
     @property
     def native_value(self) -> float | None:
@@ -271,3 +288,50 @@ class FanDutySensor(IpmiEntity, SensorEntity):
     def available(self) -> bool:
         """Available while the fan duty can be read."""
         return super().available and self.coordinator.data.fans is not None
+
+
+class EnergySensor(IpmiEntity, RestoreSensor):
+    """Energy used, in kWh: the Power consumption sensor's watts added up over time (the trapezoid rule, one step
+    per update). Usable in Home Assistant's Energy dashboard. A gap longer than MAX_ENERGY_GAP (the BMC didn't
+    answer, or Home Assistant was stopped) isn't counted, rather than guessed.
+    """
+
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_suggested_display_precision = 3
+
+    def __init__(self, coordinator: IpmiCoordinator) -> None:
+        """The energy sensor, starting from 0 kWh (or what it had before a restart)."""
+        super().__init__(coordinator, "energy")
+        self._attr_native_value = 0.0
+        self._last: tuple[datetime, float] | None = None
+
+    async def async_added_to_hass(self) -> None:
+        """Carry on from the last total, and count from the current reading."""
+        await super().async_added_to_hass()
+        if (last := await self.async_get_last_sensor_data()) is not None and isinstance(last.native_value, int | float):
+            self._attr_native_value = float(last.native_value)
+        self._add_reading()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Add the energy since the previous update."""
+        self._add_reading()
+        super()._handle_coordinator_update()
+
+    def _add_reading(self) -> None:
+        if self.coordinator.data is None:
+            return
+        watts = system_power(self.coordinator.data)[0]
+        now = dt_util.utcnow()
+        if watts is None or not self.coordinator.last_update_success:
+            self._last = None
+            return
+        if self._last is not None:
+            then, before = self._last
+            seconds = (now - then).total_seconds()
+            if 0 < seconds <= MAX_ENERGY_GAP.total_seconds():
+                kwh = (before + watts) / 2 * seconds / 3600 / 1000
+                self._attr_native_value = round(float(self._attr_native_value or 0) + kwh, 6)
+        self._last = (now, watts)

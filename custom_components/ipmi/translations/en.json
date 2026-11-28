@@ -61,8 +61,35 @@
         "data_description": {
           "scan_interval": "How often to read the BMC. Each update reads every sensor, one request per sensor.",
           "groups": "Choose what this server's device shows. Powered on, Problem and Health are always there. Hiding a group removes its entities; showing it again brings them back with their history. Fan control is for ASRock Rack boards only: read the Fan control page of the documentation before turning it on, because in manual mode the BMC no longer speeds the fans up when the server gets hot."
+        },
+        "sections": {
+          "dashboard": {
+            "name": "Home Lab dashboard",
+            "description": "What the Home Lab dashboard shows for this server. Leave a field empty to use what IPMI reads itself.",
+            "data": {
+              "show_on_dashboard": "Show on the Home Lab dashboard",
+              "power_entity": "Power draw",
+              "energy_entity": "Energy",
+              "uptime_entity": "Uptime",
+              "location": "Location",
+              "asset_tag": "Asset tag",
+              "picture": "Picture"
+            },
+            "data_description": {
+              "show_on_dashboard": "Turn off to leave this server off the dashboard.",
+              "power_entity": "A power sensor (W) to show instead of IPMI's Power consumption, e.g. a smart plug's. Needed if the BMC reports no power.",
+              "energy_entity": "An energy sensor (kWh) for \"Today\" instead of IPMI's Energy sensor.",
+              "uptime_entity": "A sensor with the operating system's uptime or boot time. The BMC can't tell, so without one the dashboard shows no uptime.",
+              "location": "Where the server is, e.g. \"Rack A, U10\". Without one, the dashboard shows the device's area.",
+              "asset_tag": "Without one, the dashboard shows the asset tag the board reports, if any.",
+              "picture": "A picture of the server that Home Assistant serves itself, e.g. /local/server-01.png for www/server-01.png in your configuration folder. Without one, the dashboard shows a server drawing."
+            }
+          }
         }
       }
+    },
+    "error": {
+      "picture_not_local": "The picture must be a path on Home Assistant, starting with / (e.g. /local/server-01.png): the dashboard loads nothing from other sites."
     }
   },
   "selector": {
@@ -226,6 +253,9 @@
       },
       "fan_duty": {
         "name": "{fan} duty"
+      },
+      "energy": {
+        "name": "Energy"
       }
     },
     "switch": {

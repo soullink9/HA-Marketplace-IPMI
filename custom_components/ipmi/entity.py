@@ -115,7 +115,13 @@ class SdrEntity(CoordinatorEntity[IpmiCoordinator]):
         reading = self.reading
         if reading is None:
             return {}
-        return {"sensor_type": reading.sensor_type, "health": reading.health, "states": list(reading.states)}
+        # plus the limits the BMC checks it against (upper_critical...), which the Homelab dashboard shows
+        return {
+            "sensor_type": reading.sensor_type,
+            "health": reading.health,
+            "states": list(reading.states),
+            **reading.thresholds,
+        }
 
 
 def reading_group(reading: Reading) -> str:

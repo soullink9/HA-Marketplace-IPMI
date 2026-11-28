@@ -59,6 +59,7 @@ def test_x570d4u():
     check(info.bios_version == "L2.22", f"BIOS version from the system info parameters ({info.bios_version})")
     check(info.is_asrock and info.guid == "04030201-0605-0807-090a-0b0c0d0e0f10", f"ASRock board, GUID ({info.guid})")
     check(info.unique_id == info.guid, "identified by its GUID")
+    check(info.asset_tag == "LAB-SRV-01", f"asset tag from the FRU ({info.asset_tag})")
 
     data = client.read(slow=True)
     readings = data.readings
@@ -72,6 +73,15 @@ def test_x570d4u():
     check(data.chassis.identify == "off", "identify LED off")
     check(data.power_on_hours == 1234.0, f"power-on hours ({data.power_on_hours})")
     check(data.power_watts is None, "no DCMI power reading on this board")
+    check(
+        ipmi_client.system_power(data) == (112.0, "psu_input"),
+        f"power draw: PSU1 PIN ({ipmi_client.system_power(data)})",
+    )
+    check(
+        readings["CPU Temp"].thresholds == {"upper_non_critical": 85, "upper_critical": 95},
+        f"CPU Temp's limits ({readings['CPU Temp'].thresholds})",
+    )
+    check(readings["PSU1 PIN"].thresholds == {}, "no limits where the BMC has none")
     check(data.boot_device == "default", "no boot override")
     check(data.ipv4_address == "192.0.2.20/24" and data.mac_address == "a8:a1:59:00:00:01", "BMC network settings")
     check(data.sel is not None and data.sel.entries == 1 and data.sel.new_events == [], "event log: 1 old entry")
@@ -174,6 +184,8 @@ def test_generic():
     check(data.fans is None, "no fan control")
     check(not any(netfn == 0x3A for netfn, _, _ in bmc.log), "never sends ASRock's OEM commands to another make")
     check(data.power_watts == 118.0, "DCMI power reading")
+    check(ipmi_client.system_power(data) == (118.0, "dcmi"), "power draw: DCMI first")
+    check(info.asset_tag is None, "no asset tag")
     check(data.chassis.identify is None, "identify state not reported")
     check(data.health == "critical", f"a failed PSU makes the health critical ({data.health})")
     check(any("PS1 Status" in problem for problem in data.health_problems), "…and is listed as the problem")

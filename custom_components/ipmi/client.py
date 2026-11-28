@@ -51,6 +51,7 @@ from .const import (
     CMD_GET_POH_COUNTER,
     CMD_GET_SEL_INFO,
     CMD_GET_SENSOR_READING,
+    CMD_GET_SENSOR_THRESHOLDS,
     CMD_GET_SYSTEM_GUID,
     CMD_GET_SYSTEM_INFO,
     CMD_RESERVE_SEL,
@@ -68,6 +69,7 @@ from .const import (
     NO_ANSWER_CODE,
     RESTORE_POLICIES,
     SEL_KEEP,
+    THRESHOLD_NAMES,
 )
 
 # What pyghmi says when the BMC turns the login down because of the user name, password or the user's rights
@@ -132,6 +134,8 @@ class Reading:
     states: tuple[str, ...]  # asserted states, e.g. ("Presence detected",) or ("Upper critical threshold",)
     health: str  # ok, warning, critical or failed
     available: bool  # False when the BMC has no reading, e.g. most sensors while the server is off
+    # The limits the BMC checks the reading against (THRESHOLD_NAMES), for a sensor that has them
+    thresholds: dict[str, float] = field(default_factory=dict)
 
     @property
     def kind(self) -> str | None:
@@ -197,6 +201,7 @@ class BmcInfo:
     bios_version: str | None
     ipv4_address: str | None = None
     mac_address: str | None = None
+    asset_tag: str | None = None
 
     @property
     def unique_id(self) -> str | None:
@@ -396,8 +401,8 @@ def describe_event(record: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _reading_from(raw: Any) -> Reading:
-    """A pyghmi SensorReading as a Reading."""
+def _reading_from(raw: Any, thresholds: dict[str, float] | None = None) -> Reading:
+    """A pyghmi SensorReading as a Reading (with the sensor's thresholds, when known)."""
     value = raw.value
     if not isinstance(value, int | float) or isinstance(value, bool) or value != value:  # missing, NaN or not a number
         value = None
@@ -409,7 +414,49 @@ def _reading_from(raw: Any) -> Reading:
         states=tuple(str(state) for state in raw.states or ()),
         health=health_name(raw.health or 0),
         available=not raw.unavailable,
+        thresholds=dict(thresholds or {}),
     )
+
+
+# What boards put in FRU fields nobody filled in
+PLACEHOLDERS = ("to be filled by o.e.m.", "default string", "not specified", "none", "n/a", "0123456789", "123456789")
+
+
+def _real_value(text: str | None) -> str | None:
+    """A FRU field, or None if it's one of the placeholders boards ship with."""
+    if text is None or text.strip().lower() in PLACEHOLDERS:
+        return None
+    return text
+
+
+def parse_thresholds(data: bytes, decode: Any) -> dict[str, float]:
+    """Decode Get Sensor Thresholds (IPMI 2.0 section 35.9): a mask of the readable thresholds, then one raw byte
+    each (lower non-critical, lower critical, lower non-recoverable, upper non-critical, upper critical, upper
+    non-recoverable). `decode` turns a raw byte into the sensor's unit (pyghmi's SDR entry knows the formula).
+    """
+    if len(data) < 7:
+        raise ValueError(f"a {len(data)}-byte threshold reply")
+    limits: dict[str, float] = {}
+    for bit, name in enumerate(THRESHOLD_NAMES):
+        if data[0] & (1 << bit):
+            value = decode(data[1 + bit])
+            if isinstance(value, int | float) and value == value:
+                limits[name] = round(float(value), 3)
+    return limits
+
+
+def system_power(data: "BmcData") -> tuple[float | None, str | None]:
+    """The server's power draw in watts, and where it came from: the BMC's DCMI power reading, or else the sum of
+    the power supplies' input (or, failing that, output) power sensors.
+    """
+    if data.power_watts is not None:
+        return data.power_watts, "dcmi"
+    watts = [r for r in data.readings.values() if r.unit == "W" and r.value is not None and r.available]
+    for words, source in ((("pin", "input", "in power"), "psu_input"), (("pout", "output", "out power"), "psu_output")):
+        chosen = [r.value for r in watts if any(word in r.name.lower() for word in words)]
+        if chosen:
+            return round(sum(chosen), 1), source
+    return None, None
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -432,6 +479,7 @@ class IpmiClient:
         self._fan_manual: bool | None = None  # what we last set, for BMCs that can't report the mode
         self._fan_headers: tuple[int, ...] = ()
         self._slow: dict[str, Any] = {}
+        self._thresholds: dict[int, dict[str, float]] = {}  # sensor number -> its limits, read once per login
 
     @property
     def fan_scale(self) -> str | None:
@@ -457,6 +505,7 @@ class IpmiClient:
     def _drop_session(self) -> None:
         """Log out and forget the session; the next call logs in again."""
         command, self._command = self._command, None
+        self._thresholds.clear()  # read them again in the next session (a BMC update may change them)
         if command is None:
             return
         session = command.ipmi_session
@@ -545,6 +594,9 @@ class IpmiClient:
             # The board's own name first: on a self-built server the product fields often say "To Be Filled By O.E.M."
             model=first("Board product name", "Product name", "Model"),
             serial=first("Board serial number", "Serial Number"),
+            asset_tag=next(
+                filter(None, (_real_value(first(key)) for key in ("Asset Number", "Chassis asset tag"))), None
+            ),
             bios_version=self._optional("bios_version", lambda: self._read_bios_version(command)),
             ipv4_address=network.get("ipv4_address"),
             mac_address=network.get("mac_address"),
@@ -613,9 +665,9 @@ class IpmiClient:
     def _read_sensors(self, command: Any) -> dict[str, Reading]:
         """Every sensor in the BMC's SDR, keyed by name (a repeated name gets " 2", " 3"...)."""
         readings: dict[str, Reading] = {}
-        for raw in self._sensor_readings(command):
+        for raw, thresholds in self._sensor_readings(command):
             try:
-                reading = _reading_from(raw)
+                reading = _reading_from(raw, thresholds)
             except MALFORMED as error:
                 LOGGER.debug("Skipping a sensor on %s whose reading can't be used: %r", self.host, error)
                 continue
@@ -655,13 +707,37 @@ class IpmiClient:
             except MALFORMED as error:
                 LOGGER.debug("Skipping sensor %s on %s: %r", getattr(sensor, "name", number), self.host, error)
                 continue
-            yield reading
+            yield reading, self._sensor_thresholds(command, number, sensor)
         # Sensors pyghmi's maker-specific support adds (none for most boards, ASRock Rack included)
         try:
             command.oem_init()
-            yield from list(command._oem.get_sensor_data())  # noqa: SLF001
+            for reading in list(command._oem.get_sensor_data()):  # noqa: SLF001
+                yield reading, {}
         except MALFORMED as error:
             LOGGER.debug("Skipping the maker-specific sensors on %s: %r", self.host, error)
+
+    def _sensor_thresholds(self, command: Any, number: int, sensor: Any) -> dict[str, float]:
+        """A sensor's limits (upper critical...), read the first time it's seen in a session: they rarely change."""
+        if number in self._thresholds:
+            return self._thresholds[number]
+        limits: dict[str, float] = {}
+        if getattr(sensor, "has_thresholds", False):
+            try:
+                reply = command.raw_command(
+                    netfn=NETFN_SENSOR,
+                    command=CMD_GET_SENSOR_THRESHOLDS,
+                    rslun=sensor.sensor_lun,
+                    data=(sensor.sensor_number,),
+                )
+                if "error" in reply:
+                    if (reply.get("code") or 0) in (0, NO_ANSWER_CODE):
+                        raise pyghmi_exceptions.IpmiException(reply["error"])
+                else:
+                    limits = parse_thresholds(bytes(reply["data"]), lambda raw: sensor.decode_value(command, raw))
+            except MALFORMED as error:
+                LOGGER.debug("No thresholds for sensor %s on %s: %r", getattr(sensor, "name", number), self.host, error)
+        self._thresholds[number] = limits
+        return limits
 
     def _read_sel(self, command: Any) -> SelState:
         """The event log's size, and its entries when it has changed since the last read.

@@ -1,0 +1,75 @@
+# The Home Lab dashboard
+
+IPMI adds a **Home Lab** dashboard to the sidebar: every server at a glance, a page per server with its controls,
+sensors and event log, and, when [TrueNAS Apps](https://github.com/soullink9/HA-Marketplace-TrueNAS-Apps) is set
+up, your apps with their CPU, memory and network use, logs and updates.
+
+![The Overview tab](images/dashboard-overview.png)
+
+## Who sees it, and how it's made
+
+- **Created for you.** The first time an administrator opens Home Assistant after IPMI is set up, the dashboard is
+  added under **Settings → Dashboards** as *Home Lab*, in the sidebar. It is made once: if you delete it, it stays
+  deleted. To get it back, **Settings → Dashboards → Add dashboard → Home Lab (IPMI)**.
+- **Administrators only.** It has the power buttons, so only admin users see it (the dashboard's *Admin only*
+  setting, which you can change), and the data behind it is only given to admins.
+- **Always up to date.** It isn't a list of cards that goes stale: each time it opens it lays itself out from what
+  exists now. A server you add gets its own tab; hidden groups, disabled entities and servers you take off the
+  dashboard don't show. To change it by hand, open it, **⋮ → Edit dashboard → Take control**; from then on it is an
+  ordinary dashboard that no longer follows your servers.
+- **Light and dark.** It uses your Home Assistant theme, so it follows the light/dark setting of your profile (by
+  default, your device's).
+- **Nothing from the internet.** The cards are IPMI's own, served by your Home Assistant from the integration's
+  folder. They load nothing from other sites and send nothing anywhere. See [Privacy](Privacy.md) for the app icons.
+
+## Overview
+
+The number of servers and how many are on, the average system temperature, total power draw and average fan speed
+(with how they changed over the last hour or since yesterday, once there is history). Then each server as a card or
+a table row, with its power menu and a link to its BMC's web page (*Console*); power and temperature history for
+all servers; the newest entries of every server's event log; and quick actions for a server you pick.
+
+## A server's tab
+
+![A server's tab](images/dashboard-server.png)
+
+- **Header:** the server's picture, name, status, model, IP address, uptime, location and asset tag, and Power On,
+  Power Off, Power Cycle, Graceful Shutdown and Open KVM (the BMC's web page, where the remote console is).
+- **Overview:** system and CPU temperature against their limits, average fan speed, power draw and today's energy,
+  the power state; 24-hour graphs of temperatures, fans and power; every sensor with its status; device information.
+- **Hardware:** board, firmware and BMC details, chassis status, and the fan duty of each header (ASRock Rack).
+- **Sensors:** every sensor by group, with the value and status (Normal, Warning or Critical, from the BMC's own
+  limits and health).
+- **Event Log:** the BMC's newest event log entries, and Clear event log.
+- **Settings:** the server's controls (power switch, next boot device, after a power cut, identify LED, fan mode and
+  duty when Fan control is shown) and a link to its Configure page.
+
+Every button that turns a server off, resets it or power cycles it asks first.
+
+## Applications
+
+![The Applications tab](images/dashboard-applications.png)
+
+Shown when TrueNAS Apps (1.5.0 or newer) is set up. Totals for your apps and TrueNAS, then every app with its status,
+CPU, memory and network use, Start/Stop, its logs, and a ⋮ menu (restart, recreate, update, details). Filter by
+status, search and sort; see storage pools, the apps using the most CPU, memory or network, available updates (with
+an Install button), TrueNAS's CPU, memory and network graphs, and recent app events. Each app's icon is the one
+TrueNAS Apps' update entity shows.
+
+## What IPMI can't read: the dashboard settings
+
+A BMC knows the hardware, not the operating system, so some of what the dashboard shows can come from elsewhere. Set
+it per server under **Settings → Devices & services → IPMI → ⚙ Configure → Dashboard** (see [Settings](Settings.md)):
+
+| Setting | Used for | When empty |
+|---|---|---|
+| Show on the Home Lab dashboard | Leaving a server off the dashboard | Shown |
+| Power draw | The power figures and graphs | IPMI's Power consumption |
+| Energy | Today's energy | IPMI's Energy |
+| Uptime | Uptime (a duration, or a timestamp of the last boot) | Not shown (the BMC can't tell) |
+| Location | The location chip | The device's area |
+| Asset tag | The asset chip | The board's asset tag, if it has one |
+| Picture | The server's picture: a path Home Assistant serves, such as `/local/srv-01.png` | A drawing of a rack server |
+
+If something else already measures a server, such as a smart plug for its power or an agent on the operating
+system for its uptime, pick that entity here.

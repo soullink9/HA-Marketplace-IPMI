@@ -15,6 +15,17 @@ DEFAULT_SCAN_INTERVAL = 30  # seconds; a full sensor read is one request per sen
 MIN_SCAN_INTERVAL = 10
 MAX_SCAN_INTERVAL = 3600
 
+# The Configure form's Homelab dashboard section: what the dashboard shows for this server where IPMI has no data
+# of its own (or the user has a better source). Every field is optional.
+CONF_DASHBOARD = "dashboard"
+CONF_SHOW_ON_DASHBOARD = "show_on_dashboard"
+CONF_POWER_ENTITY = "power_entity"  # default: IPMI's Power consumption
+CONF_ENERGY_ENTITY = "energy_entity"  # default: IPMI's Energy
+CONF_UPTIME_ENTITY = "uptime_entity"  # default: since Powered on last turned on
+CONF_LOCATION = "location"  # default: the device's area
+CONF_ASSET_TAG = "asset_tag"  # default: the board's FRU asset tag
+CONF_PICTURE = "picture"  # default: IPMI's server drawing; a path on Home Assistant, e.g. /local/server-01.png
+
 # The groups of entities the Configure form lets the user show or hide. Powered on, Problem and Health are always
 # there. Fan control is off until chosen: in manual mode the BMC stops speeding the fans up by itself.
 GROUP_TEMPERATURES = "temperatures"
@@ -45,6 +56,7 @@ DEFAULT_GROUPS = [group for group in GROUPS if group != GROUP_FAN_CONTROL]
 
 # Things that change rarely are read less often than the sensors.
 SLOW_INTERVAL = timedelta(minutes=10)  # power-on hours, BMC network settings
+MAX_ENERGY_GAP = timedelta(minutes=15)  # a longer gap between power readings is left out of the Energy sensor
 SEL_KEEP = 20  # newest event log entries kept for the "Last event" sensor's attributes
 
 # How long after a power command the coordinator reads the power state again, so the switch and binary sensor
@@ -72,6 +84,16 @@ CMD_GET_SYSTEM_GUID = 0x37
 CMD_GET_SYSTEM_INFO = 0x59
 
 CMD_GET_SENSOR_READING = 0x2D
+CMD_GET_SENSOR_THRESHOLDS = 0x27
+# Get Sensor Thresholds' order (table 35-9): bit n of the mask says whether threshold n is readable
+THRESHOLD_NAMES = (
+    "lower_non_critical",
+    "lower_critical",
+    "lower_non_recoverable",
+    "upper_non_critical",
+    "upper_critical",
+    "upper_non_recoverable",
+)
 
 CMD_GET_SEL_INFO = 0x40
 CMD_CLEAR_SEL = 0x47

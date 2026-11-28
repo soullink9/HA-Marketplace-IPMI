@@ -10,7 +10,11 @@ from typing import Any
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers.selector import (
+    BooleanSelector,
+    EntitySelector,
+    EntitySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -24,8 +28,16 @@ import probatio
 
 from .client import BmcInfo, IpmiAuthError, IpmiClient, IpmiError
 from .const import (
+    CONF_ASSET_TAG,
+    CONF_DASHBOARD,
+    CONF_ENERGY_ENTITY,
     CONF_GROUPS,
+    CONF_LOCATION,
+    CONF_PICTURE,
+    CONF_POWER_ENTITY,
     CONF_SCAN_INTERVAL,
+    CONF_SHOW_ON_DASHBOARD,
+    CONF_UPTIME_ENTITY,
     DEFAULT_GROUPS,
     DEFAULT_PORT,
     DEFAULT_SCAN_INTERVAL,
@@ -69,6 +81,25 @@ OPTIONS_SCHEMA = probatio.Schema(
         # Which groups of entities to show; the labels are in translations/en.json under selector.groups.
         probatio.Required(CONF_GROUPS, default=DEFAULT_GROUPS): SelectSelector(
             SelectSelectorConfig(options=GROUPS, multiple=True, translation_key=CONF_GROUPS)
+        ),
+        # The Homelab dashboard: where to take what IPMI can't read (each falls back to IPMI's own data)
+        probatio.Required(CONF_DASHBOARD): section(
+            probatio.Schema(
+                {
+                    probatio.Required(CONF_SHOW_ON_DASHBOARD, default=True): BooleanSelector(),
+                    probatio.Optional(CONF_POWER_ENTITY): EntitySelector(
+                        EntitySelectorConfig(domain="sensor", device_class="power")
+                    ),
+                    probatio.Optional(CONF_ENERGY_ENTITY): EntitySelector(
+                        EntitySelectorConfig(domain="sensor", device_class="energy")
+                    ),
+                    probatio.Optional(CONF_UPTIME_ENTITY): EntitySelector(EntitySelectorConfig(domain="sensor")),
+                    probatio.Optional(CONF_LOCATION): TextSelector(),
+                    probatio.Optional(CONF_ASSET_TAG): TextSelector(),
+                    probatio.Optional(CONF_PICTURE): TextSelector(),
+                }
+            ),
+            {"collapsed": True},
         ),
     }
 )
@@ -177,10 +208,21 @@ class IpmiOptionsFlow(OptionsFlowWithReload):
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Show the form, or save it."""
+        errors: dict[str, str] = {}
         if user_input is not None:
             user_input[CONF_SCAN_INTERVAL] = int(user_input[CONF_SCAN_INTERVAL])
-            return self.async_create_entry(data=user_input)
+            dashboard = {key: value for key, value in user_input.get(CONF_DASHBOARD, {}).items() if value != ""}
+            user_input[CONF_DASHBOARD] = dashboard
+            picture = dashboard.get(CONF_PICTURE)
+            # Only a picture Home Assistant serves itself (e.g. /local/...): nothing is loaded from other sites
+            if picture and (not picture.startswith("/") or picture.startswith("//")):
+                errors["base"] = "picture_not_local"
+            else:
+                return self.async_create_entry(data=user_input)
         return self.async_show_form(
             step_id="init",
-            data_schema=self.add_suggested_values_to_schema(OPTIONS_SCHEMA, self.config_entry.options),
+            data_schema=self.add_suggested_values_to_schema(
+                OPTIONS_SCHEMA, user_input if user_input is not None else self.config_entry.options
+            ),
+            errors=errors,
         )

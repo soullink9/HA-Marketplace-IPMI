@@ -49,6 +49,8 @@ class FakeSensor:
     needs_power: bool = False  # no reading while the server is off (CPU, DIMM and fan sensors on most boards)
     undecodable: bool = False  # a reading pyghmi's decoding trips over (as one sensor on Soul's X570D4U-2L2T did)
     missing: bool = False  # listed in the SDR, but the BMC answers "not present" (0xCB) when it's read
+    # limits the BMC checks, as {"upper_critical": 85, ...}; raw bytes are the values themselves (factor 1)
+    thresholds: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -239,6 +241,14 @@ class Command:
         """pyghmi's raw_command: errors come back in the reply rather than raised. Only Get Sensor Reading."""
         if not self.fake.reachable or self.ipmi_session.logged_out:
             return {"error": "timeout", "code": 0xFFFF}
+        if netfn == 0x04 and command == 0x27:  # Get Sensor Thresholds
+            sensor = self.fake.sensors[data[0]]
+            names = ("lower_non_critical", "lower_critical", "lower_non_recoverable", "upper_non_critical")
+            names += ("upper_critical", "upper_non_recoverable")
+            mask = sum(1 << bit for bit, name in enumerate(names) if name in sensor.thresholds)
+            values = tuple(int(sensor.thresholds.get(name, 0)) for name in names)
+            self.fake.log.append((netfn, command, tuple(data)))
+            return {"netfn": netfn + 1, "command": command, "code": 0, "data": (mask, *values)}
         if (netfn, command) != (0x04, 0x2D):
             return {"error": "Invalid command", "code": 0xC1}
         sensor = self.fake.sensors[data[0]]
@@ -296,6 +306,10 @@ class FakeSensorRecord:
 
     def __init__(self, number, sensor):
         self.sensor_number, self.sensor_lun, self.name, self.sensor = number, 0, sensor.name, sensor
+        self.has_thresholds = bool(sensor.thresholds)
+
+    def decode_value(self, ipmicmd, value):
+        return float(value)
 
     def decode_sensor_reading(self, ipmicmd, reading):
         if self.sensor.undecodable:
@@ -340,8 +354,9 @@ sys.modules["pyghmi.ipmi"].fru = sys.modules["pyghmi.ipmi.fru"]
 # ---------------------------------------------------------------------------------------------------------------
 # The boards
 # ---------------------------------------------------------------------------------------------------------------
-def _t(name, value, needs_power=False):
-    return FakeSensor(name, "Temperature", "°C", value, needs_power=needs_power)
+def _t(name, value, needs_power=False, critical=None):
+    limits = {"upper_non_critical": critical - 10, "upper_critical": critical} if critical else {}
+    return FakeSensor(name, "Temperature", "°C", value, needs_power=needs_power, thresholds=limits)
 
 
 def _v(name, value, needs_power=False):
@@ -372,9 +387,9 @@ def x570d4u(host="192.0.2.20", port=623):
         _v("3V", 3.34, True),
         _v("5V", 5.04, True),
         _v("12V", 12.1, True),
-        _t("MB Temp", 34),
+        _t("MB Temp", 34, critical=70),
         _t("Card Side Temp", 41),
-        _t("CPU Temp", 47, True),
+        _t("CPU Temp", 47, True, critical=95),
         _t("X570 Temp", 52, True),
         _t("DDR4_A1_Temp", 38, True),
         _t("DDR4_B1_Temp", 37, True),
@@ -409,6 +424,7 @@ def x570d4u(host="192.0.2.20", port=623):
             "Board serial number": "BSN123",
             "Manufacturer": "To Be Filled By O.E.M.",
             "Product name": "To Be Filled By O.E.M.",
+            "Asset Number": "LAB-SRV-01",
         },
         sensors=sensors,
         bios_version="L2.22",

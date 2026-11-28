@@ -24,7 +24,7 @@ Before a release, also run the whole integration in a real Home Assistant (CI ca
 packages built from source):
 
 ```
-python3 -m pip install homeassistant==2026.11.3
+python3 -m pip install homeassistant==2026.11.3 home-assistant-frontend==20261028.8
 python3 tests/test_home_assistant.py
 ``` Gitea's runner runs
 all of these on every push (`.gitea/workflows/test.yml`); on GitHub the same checks run plus Home Assistant's

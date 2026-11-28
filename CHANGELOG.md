@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.2.0 (2026-11-28)
+
+The Home Lab dashboard ([#1](https://github.com/soullink9/HA-Marketplace-IPMI/issues/1)). See
+[Dashboard](docs/Dashboard.md).
+
+- **A Home Lab dashboard, made for you.** The first time an administrator opens Home Assistant, IPMI adds a *Home
+  Lab* dashboard to the sidebar (admins only, since it has the power buttons). An Overview tab with every server, a
+  tab per server (Overview, Hardware, Sensors, Event Log, Settings, and Power On/Off/Cycle, Graceful Shutdown and
+  Open KVM, each asking first), and with [TrueNAS Apps](https://github.com/soullink9/HA-Marketplace-TrueNAS-Apps)
+  1.5.0 or newer an Applications tab: every app with its CPU, memory and network use, Start/Stop, logs, restart,
+  recreate and updates. It lays itself out from what exists each time it opens, follows your light/dark setting, and
+  is made of IPMI's own cards, served by your Home Assistant: nothing is loaded from the internet. Deleted, it stays
+  deleted (add it back under Settings → Dashboards → Add dashboard → Home Lab (IPMI)).
+- **Dashboard settings per server** (Configure → Dashboard): leave a server off it, or use your own power, energy or
+  uptime sensor, location, asset tag and picture where IPMI can't read them.
+- **Power consumption on more boards.** Without a DCMI reading (as on the X570D4U-2L2T), it is now the power
+  supplies' input power added up (PSU1 PIN...); the `source` attribute says which. Before, it only existed with DCMI.
+- **New Energy sensor** (kWh) from Power consumption, for the Energy dashboard.
+- **Sensor limits.** Numeric sensors have the BMC's thresholds as attributes (`upper_critical` and so on); the
+  dashboard rates each sensor against them.
+- Voltages and currents show two decimals, fans whole RPM: Home Assistant rounded volts to whole numbers, so 3.3 V
+  read as 3 V.
+- The board's FRU asset tag is read (for the dashboard).
+
+### Repository
+
+- `tests/test_home_assistant.py` now runs Home Assistant with its HTTP server and frontend, and checks the dashboard's
+  data and settings. `tests/test_strings.py` checks the dashboard's files hold no address on another site.
+
 ## 0.1.4 (2026-11-26)
 
 Dependencies checked and updated, and a telemetry audit. Nothing changes in how the integration works.

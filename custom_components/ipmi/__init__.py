@@ -8,13 +8,20 @@ One config entry per server. File layout:
   sensor.py / binary_sensor.py / button.py / switch.py / select.py / number.py / event.py   the platforms
   config_flow.py    setup, reauthentication, reconfiguring, and the Configure (options) form
   diagnostics.py    the Download diagnostics file
+  dashboard.py      the Homelab dashboard: serves frontend/ (IPMI's own cards) and tells them what to show
 """
 
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
 
 from .client import IpmiClient
+from .const import DOMAIN
 from .coordinator import IpmiConfigEntry, IpmiCoordinator
+from .dashboard import async_setup_dashboard
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 PLATFORMS = [
     Platform.BINARY_SENSOR,
@@ -25,6 +32,12 @@ PLATFORMS = [
     Platform.SENSOR,
     Platform.SWITCH,
 ]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Serve the Homelab dashboard's cards (once, for every server)."""
+    await async_setup_dashboard(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: IpmiConfigEntry) -> bool:

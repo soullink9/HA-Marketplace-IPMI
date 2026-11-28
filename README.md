@@ -31,6 +31,13 @@ For each server, a device with:
 | BMC details | BMC firmware, BIOS version, BMC IP and MAC address, power-on hours |
 | Fan control (off until chosen) | ASRock Rack: Fan mode (automatic/manual) and a duty control for each fan header |
 
+And a **Home Lab dashboard** (admins only, created for you): every server at a glance, a tab per server with its
+power controls, sensors and event log, and your TrueNAS apps when [TrueNAS
+Apps](https://github.com/soullink9/HA-Marketplace-TrueNAS-Apps) is set up. It follows your light/dark setting and
+loads nothing from the internet. See [Dashboard](docs/Dashboard.md).
+
+![The Home Lab dashboard](docs/images/dashboard-overview.png)
+
 Choose which groups to show in **Configure**; see [Settings](docs/Settings.md). [Entities](docs/Entities.md)
 describes each one.
 
@@ -49,6 +56,7 @@ describes each one.
 
 - [Installation](docs/Installation.md): the BMC's settings, the user to make, adding a server
 - [Settings](docs/Settings.md): the Configure form
+- [Dashboard](docs/Dashboard.md): the Home Lab dashboard
 - [Entities](docs/Entities.md): every entity, what it means, and example automations
 - [ASRock Rack](docs/ASRock-Rack.md): fan control, and what the X570D4U-2L2T's BMC offers
 - [Troubleshooting](docs/Troubleshooting.md)

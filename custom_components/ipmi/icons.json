@@ -38,6 +38,7 @@
         "state": { "warning": "mdi:alert", "critical": "mdi:alert-octagon", "failed": "mdi:close-octagon" }
       },
       "power_consumption": { "default": "mdi:flash" },
+      "energy": { "default": "mdi:lightning-bolt" },
       "last_event": { "default": "mdi:text-box-outline" },
       "last_event_time": { "default": "mdi:clock-outline" },
       "event_log_entries": { "default": "mdi:format-list-numbered" },

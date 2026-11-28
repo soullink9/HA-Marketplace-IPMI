@@ -1,10 +1,10 @@
 """The integration in a real Home Assistant, against the fake BMCs: setup, every platform, the Configure form's
-groups, commands, the event log, reauthentication and diagnostics.
+groups, commands, the event log, the Home Lab dashboard's data and settings, reauthentication and diagnostics.
 
 Needs Home Assistant 2026.11 installed (Python 3.14), so it isn't part of CI, which has no Home Assistant (see
 CONTRIBUTING.md). Run it before every release:
 
-    python3 -m pip install homeassistant==2026.11.3
+    python3 -m pip install homeassistant==2026.11.3 home-assistant-frontend==20261028.8
     python3 tests/test_home_assistant.py
 
 Prints PASS/FAIL per check, and exits non-zero if any failed.
@@ -13,6 +13,7 @@ Prints PASS/FAIL per check, and exits non-zero if any failed.
 import asyncio
 from pathlib import Path
 import shutil
+import socket
 import sys
 import tempfile
 
@@ -21,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fake_bmc  # noqa: E402,I001  (registers the pyghmi stand-in first)
 
-from homeassistant import bootstrap, config_entries, loader  # noqa: E402
+from homeassistant import auth, bootstrap, config_entries, loader  # noqa: E402
 from homeassistant.core import HomeAssistant  # noqa: E402
 from homeassistant.data_entry_flow import FlowResultType  # noqa: E402
 from homeassistant.helpers import entity_registry as er  # noqa: E402
@@ -52,6 +53,12 @@ def state(hass, entity_id):
     return found.state if found else None
 
 
+def free_port():
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
 async def start(config_dir):
     """A Home Assistant with this repository's integration in its custom_components/."""
     (Path(config_dir) / "custom_components").mkdir()
@@ -63,8 +70,14 @@ async def start(config_dir):
     hass.config_entries = config_entries.ConfigEntries(hass, {})
     await loader.async_get_custom_components(hass)
     await bootstrap.async_load_base_functionality(hass)
-    for component in ("homeassistant",):
-        await async_setup_component(hass, component, {})
+    hass.auth = await auth.auth_manager_from_config(hass, [{"type": "homeassistant"}], [])
+    # The integration serves the dashboard's cards, so it needs the frontend (and with it http on a free port).
+    for component, config in (
+        ("homeassistant", {}),
+        ("http", {"http": {"server_port": free_port()}}),
+        ("frontend", {}),
+    ):
+        check(await async_setup_component(hass, component, config), f"{component} set up")
     await hass.async_start()
     return hass
 
@@ -198,7 +211,9 @@ async def test_groups(hass, entry, bmc):
         "bmc_details",
         "fan_control",
     ]
-    result = await hass.config_entries.options.async_configure(flow["flow_id"], {"scan_interval": 15, "groups": groups})
+    result = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"scan_interval": 15, "groups": groups, "dashboard": {}}
+    )
     check(result["type"] is FlowResultType.CREATE_ENTRY, "Configure form saved")
     await hass.async_block_till_done()
     entry = hass.config_entries.async_entries(DOMAIN)[0]
@@ -219,10 +234,79 @@ async def test_groups(hass, entry, bmc):
     check(bmc.fan_modes == [0] * 16 and state(hass, f"select.{PREFIX}_fan_mode") == "auto", "fan mode back to auto")
 
     flow = await hass.config_entries.options.async_init(entry.entry_id)
-    await hass.config_entries.options.async_configure(flow["flow_id"], {"scan_interval": 30, "groups": groups[:-1] + ["temperatures"]})  # fmt: skip
+    await hass.config_entries.options.async_configure(flow["flow_id"], {"scan_interval": 30, "groups": groups[:-1] + ["temperatures"], "dashboard": {}})  # fmt: skip
     await hass.async_block_till_done()
     check(state(hass, f"sensor.{PREFIX}_cpu_temp") == "47.0", "temperatures back")
     check(state(hass, f"select.{PREFIX}_fan_mode") is None, "fan control hidden again")
+    return hass.config_entries.async_entries(DOMAIN)[0]
+
+
+async def test_dashboard(hass, entry):
+    """The Home Lab dashboard's model, the energy sensor, and the per-server dashboard settings."""
+    from custom_components.ipmi import dashboard  # noqa: PLC0415
+
+    energy = hass.states.get(f"sensor.{PREFIX}_energy")
+    check(energy is not None and energy.attributes.get("unit_of_measurement") == "kWh", "energy sensor in kWh")
+    power = hass.states.get(f"sensor.{PREFIX}_power_consumption")
+    check(
+        power is not None and power.attributes.get("source") is not None, f"power source ({power and power.attributes})"
+    )
+    cpu = hass.states.get(f"sensor.{PREFIX}_cpu_temp")
+    check(cpu.attributes.get("upper_critical") == 95, f"CPU Temp's critical limit ({cpu.attributes})")
+
+    model = dashboard.dashboard_model(hass)
+    check(len(model["servers"]) == 1 and not model["created"], "one server in the dashboard model, not created yet")
+    server = model["servers"][0]
+    entities = server["entities"]
+    check(server["asset_tag"] == "LAB-SRV-01", f"asset tag from the board ({server['asset_tag']})")
+    check(entities["power_draw"] == f"sensor.{PREFIX}_power_consumption", "power draw: IPMI's own by default")
+    check(entities["energy_total"] == f"sensor.{PREFIX}_energy", "energy: IPMI's own by default")
+    check(entities["cpu_temp"] == f"sensor.{PREFIX}_cpu_temp", f"CPU temperature ({entities['cpu_temp']})")
+    check(entities["system_temp"] == f"sensor.{PREFIX}_mb_temp", f"system temperature ({entities['system_temp']})")
+    check(entities.get("power_on") == f"button.{PREFIX}_power_on", "power on button")
+    check(any(fan["name"] == "FAN1" for fan in server["fan_duty"]), "fan duties listed")
+    check(server["fan_controls"] == [], "no fan controls while the Fan control group is hidden")
+    check(any(t.get("upper_critical") == 70 for t in server["temperatures"]), "temperature limits listed")
+    check(server["events"] == [], "no recent events after the event log was cleared")
+
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    options = {"scan_interval": 30, "groups": entry.options["groups"]}
+    result = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {**options, "dashboard": {"picture": "https://example.com/x.png"}}
+    )
+    check(result["errors"] == {"base": "picture_not_local"}, "a picture from another site is refused")
+    result = await hass.config_entries.options.async_configure(
+        flow["flow_id"],
+        {
+            **options,
+            "dashboard": {
+                "show_on_dashboard": True,
+                "power_entity": f"sensor.{PREFIX}_cpu_temp",
+                "location": "Rack A, U12",
+                "asset_tag": "",
+                "picture": "/local/server.png",
+            },
+        },
+    )
+    check(result["type"] is FlowResultType.CREATE_ENTRY, "dashboard settings saved")
+    await hass.async_block_till_done()
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    check("asset_tag" not in entry.options["dashboard"], "empty settings aren't stored")
+    server = dashboard.dashboard_model(hass)["servers"][0]
+    check(server["entities"]["power_draw"] == f"sensor.{PREFIX}_cpu_temp", "a chosen power entity is used")
+    check(server["location"] == "Rack A, U12" and server["picture"] == "/local/server.png", "location and picture")
+    check(server["asset_tag"] == "LAB-SRV-01", "the board's asset tag when none is set")
+
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(flow["flow_id"], {**options, "dashboard": {"show_on_dashboard": False}})  # fmt: skip
+    await hass.async_block_till_done()
+    check(dashboard.dashboard_model(hass)["servers"] == [], "a server can be left off the dashboard")
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(flow["flow_id"], {**options, "dashboard": {}})
+    await hass.async_block_till_done()
+
+    script = (ROOT / "custom_components" / DOMAIN / "frontend" / "ipmi-dashboard.js").stat().st_size
+    check(script > 0, "the cards are there to serve")
     return hass.config_entries.async_entries(DOMAIN)[0]
 
 
@@ -280,6 +364,7 @@ async def main():
         await test_commands(hass, entry, bmc)
         await test_event_log(hass, entry, bmc)
         entry = await test_groups(hass, entry, bmc)
+        entry = await test_dashboard(hass, entry)
         await test_reauth_and_diagnostics(hass, entry, bmc)
         await test_generic(hass)
         for entry in hass.config_entries.async_entries(DOMAIN):

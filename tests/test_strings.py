@@ -145,11 +145,35 @@ def test_manifest():
     )
 
 
+def test_dashboard_files():
+    """The Home Lab dashboard's files load nothing from the internet and send nothing anywhere."""
+    frontend = SOURCE / "frontend"
+    files = sorted(path for path in frontend.iterdir() if path.is_file())
+    check(
+        [path.name for path in files] == ["ipmi-dashboard.js", "server.svg"],
+        f"dashboard files ({[path.name for path in files]})",
+    )
+    for path in files:
+        text = path.read_text()
+        # The SVG namespace is a name, not something a browser fetches
+        urls = [
+            url
+            for url in re.findall(r"(?:https?:)?//[\w.-]+\.[a-z]{2,}[^\s\"'`)]*", text)
+            if "www.w3.org/2000/svg" not in url
+        ]
+        check(not urls, f"{path.name}: no addresses on other sites ({urls or 'none'})")
+    script = (frontend / "ipmi-dashboard.js").read_text()
+    for needle in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket(", "import(", "<script", "@import"):
+        check(needle not in script, f"ipmi-dashboard.js: doesn't use {needle}")
+    check("require_admin: true" in script, "the dashboard is created for admins only")
+
+
 if __name__ == "__main__":
     test_entities()
     test_states()
     test_forms_and_errors()
     test_manifest()
+    test_dashboard_files()
     print()
     if FAILURES:
         print(f"{len(FAILURES)} FAILED")
