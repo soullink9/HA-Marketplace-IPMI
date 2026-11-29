@@ -52,7 +52,8 @@ Every button that turns a server off, resets it or power cycles it asks first.
 ![The Applications tab](images/dashboard-applications.png)
 
 Shown when TrueNAS Apps (1.5.0 or newer) is set up. Totals for your apps and TrueNAS, then every app with its status,
-CPU, memory and network use, Start/Stop, its logs, and a ⋮ menu (restart, recreate, update, details). Show them as cards or
+CPU, memory and network use, Start/Stop, its logs, and a ⋮ menu (restart, recreate, update, details). Up to 12 apps show at
+once; with more, the rest scroll inside the Applications box, so the page stays even. Show them as cards or
 as a list (the **View** switch; your browser remembers the choice, as it does for the Overview's Cards/Table). Pick a
 category on the left (Media, Games, Productivity, Development, Home Automation, AI, Networking, Security, Storage,
 Monitoring), filter by status, search and sort; see storage pools, the apps using the most CPU, memory or network, available updates (with

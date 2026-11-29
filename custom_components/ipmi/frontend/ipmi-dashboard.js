@@ -142,6 +142,8 @@ function openLink(url) {
   if (url) window.open(url, "_blank", "noopener,noreferrer");
 }
 
+const APPS_SHOWN = 12; // apps on the Applications tab before the list scrolls
+
 // The Cards/List choices are remembered in this browser (only there: nothing is sent anywhere)
 const REMEMBERED = ["view", "appView"];
 const STORAGE_KEY = "ipmi-dashboard-views";
@@ -491,6 +493,8 @@ class IpmiCard extends HTMLElement {
 
   disconnectedCallback() {
     clearInterval(this.timer);
+    this.resizer?.disconnect();
+    this.resizer = null;
   }
 
   async refresh(force = false) {
@@ -532,8 +536,12 @@ class IpmiCard extends HTMLElement {
     this.signature = signature;
     const focused = this.shadowRoot.activeElement;
     const focus = focused?.dataset?.focus ? { key: focused.dataset.focus, at: focused.selectionStart } : null;
+    // Scrolled boxes (the app list) keep their place when the card redraws
+    const scrolled = Object.fromEntries([...this.shadowRoot.querySelectorAll("[data-scroll]")].map((el) => [el.dataset.scroll, el.scrollTop]));
     this.shadowRoot.innerHTML = `<style>${STYLE}${this.css ? this.css() : ""}</style>${this.body()}`;
     this.placeCharts();
+    this.afterRender?.();
+    for (const el of this.shadowRoot.querySelectorAll("[data-scroll]")) el.scrollTop = scrolled[el.dataset.scroll] || 0;
     if (focus) {
       const again = this.shadowRoot.querySelector(`[data-focus="${focus.key}"]`);
       if (again) {
@@ -1166,7 +1174,7 @@ class IpmiAppsCard extends IpmiCard {
       <div class="between" style="margin-bottom:14px"><input type="search" placeholder="Search applications…" data-ui-input="search" data-focus="search" value="${esc(this.ui.search || "")}" style="flex:1;min-width:180px">
         <div class="seg">${["all", "running", "stopped", "updates"].map((k) => `<button class="${filter === k ? "on" : ""}" data-action="ui" data-value='{"filter":"${k}"}'>${{ all: "All", running: "Running", stopped: "Stopped", updates: "Update Available" }[k]}</button>`).join("")}</div>
         <select data-ui="sort" aria-label="Sort by">${[["name", "Name"], ["cpu", "CPU"], ["memory", "Memory"], ["network", "Network"]].map(([k, l]) => `<option value="${k}" ${sort === k ? "selected" : ""}>Sort by: ${l}</option>`).join("")}</select></div>
-      ${!list.length ? `<div class="empty">No applications match</div>` : appView === "list" ? this.appTable(hass, list, t) : `<div class="apps">${list.map((a) => this.appCard(hass, a, t)).join("")}</div>`}</ha-card>`;
+      ${!list.length ? `<div class="empty">No applications match</div>` : `<div class="appscroll" data-scroll="apps-${esc(appView)}">${appView === "list" ? this.appTable(hass, list, t) : `<div class="apps">${list.map((a) => this.appCard(hass, a, t)).join("")}</div>`}</div>`}</ha-card>`;
 
     const tabKey = this.ui.top || "cpu";
     const topValue = { cpu: (a) => numberOf(hass, a.cpu), memory: (a) => inBase(hass, a.memory), network: (a) => net(a) };
@@ -1210,6 +1218,8 @@ class IpmiAppsCard extends IpmiCard {
       .apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
       .app { border: 1px solid var(--ipmi-line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
       .app .name { font-weight: 600; cursor: pointer; }
+      .appscroll { overflow: auto; scrollbar-gutter: stable; }
+      .appscroll thead th { position: sticky; top: 0; z-index: 1; }
       .applist .name { font-weight: 600; cursor: pointer; white-space: nowrap; } .applist td { vertical-align: middle; white-space: nowrap; }
       .tiles .tile .btn ha-icon, .tiles.compact .tile .btn ha-icon { --mdc-icon-size: 18px; }
       .app .facts { display: grid; grid-template-columns: 1fr auto; gap: 4px; font-size: .88rem; }
@@ -1226,6 +1236,23 @@ class IpmiAppsCard extends IpmiCard {
     const picture = stateOf(hass, app.update)?.attributes.entity_picture;
     if (picture) return `<img class="appicon" src="${esc(picture)}" alt="" onerror="this.style.visibility='hidden'" style="width:${size}px;height:${size}px">`;
     return `<span class="appicon" style="width:${size}px;height:${size}px"><ha-icon icon="mdi:cube-outline" style="--mdc-icon-size:${Math.round(size * 0.6)}px"></ha-icon></span>`;
+  }
+
+  /** Show at most APPS_SHOWN apps (cards or rows); the rest scroll inside the box, so the columns stay even. */
+  afterRender() {
+    const box = this.shadowRoot.querySelector(".appscroll");
+    if (!box) return;
+    const items = box.querySelectorAll(".app, tbody tr");
+    box.style.maxHeight = "";
+    if (items.length > APPS_SHOWN) {
+      const last = items[APPS_SHOWN - 1].getBoundingClientRect();
+      const height = last.bottom - box.getBoundingClientRect().top + box.scrollTop;
+      if (height > 0) box.style.maxHeight = `${Math.ceil(height) + 4}px`;
+    }
+    if (!this.resizer) {
+      this.resizer = new ResizeObserver(() => this.afterRender());
+      this.resizer.observe(this);
+    }
   }
 
   appParts(hass, a, t, small = false) {
@@ -1272,7 +1299,7 @@ class IpmiAppsCard extends IpmiCard {
   }
 
   appTable(hass, list, t) {
-    return `<div style="overflow-x:auto"><table class="applist"><thead><tr><th>Application</th><th>Status</th><th>Category</th><th>CPU</th><th>RAM</th><th>Network</th><th></th></tr></thead><tbody>
+    return `<div><table class="applist"><thead><tr><th>Application</th><th>Status</th><th>Category</th><th>CPU</th><th>RAM</th><th>Network</th><th></th></tr></thead><tbody>
       ${list.map((a) => {
         const p = this.appParts(hass, a, t, true);
         return `<tr><td><div class="row" style="gap:10px">${this.appIcon(hass, a, 28)}<span class="name" data-action="more-info" data-entity="${esc(a.status || "")}">${esc(a.name)}</span></div></td>

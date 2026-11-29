@@ -27,5 +27,5 @@
   "requirements": [
     "pyghmi==1.6.19"
   ],
-  "version": "0.2.3"
+  "version": "0.2.4"
 }

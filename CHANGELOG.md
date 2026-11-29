@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.4 (2026-11-29)
+
+- **The Applications tab shows 12 apps at a time.** With more, the rest scroll inside the Applications box (cards or
+  list), so it stays level with the columns beside it instead of running far down the page. The box keeps its place
+  when the dashboard refreshes, and the list's header stays at the top while scrolling.
+
 ## 0.2.3 (2026-11-29)
 
 - **Server order.** Configure → Dashboard → Position puts the servers in the order you want (1 first, then 2...) on
