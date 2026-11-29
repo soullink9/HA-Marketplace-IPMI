@@ -65,9 +65,13 @@ to. To open it somewhere else (a name, another port, a reverse proxy), click the
 address; it's saved for every admin, and an empty address goes back to the default.
 
 The categories are built in: IPMI knows the apps people commonly run on TrueNAS (Jellyfin, the *arr apps, Immich,
-Nextcloud, Paperless, Home Assistant, Traefik, Vaultwarden and many more) and files each by its TrueNAS app name, so
-there's nothing to set up. An app named like a known one, such as `paperless-ngx` or `jellyfin-2`, goes with it;
-any other app is under **Other**. Only categories that have an app are listed. To have an app added to a category,
+Nextcloud, Paperless, Home Assistant, Traefik, Vaultwarden and many more) and every app on the
+[awesome-selfhosted](https://github.com/awesome-selfhosted/awesome-selfhosted) list, over 1,400 names, and files each
+by its TrueNAS app name, so there's nothing to set up, even for an app you install later. The list's apps go in the
+same categories, by the list's sections (chat, email, wikis and the like under Productivity). A few of its names are
+everyday words, such as Docs or Drop, and are left out so they can't misfile an app of yours. An app named like a
+known one, such as `paperless-ngx` or `jellyfin-2`, goes with it (for names of three letters or fewer, only the exact
+name counts); any other app is under **Other**. Only categories that have an app are listed. To have an app added to a category,
 [open an issue](https://github.com/soullink9/HA-Marketplace-IPMI/issues).
 
 ## What IPMI can't read: the dashboard settings

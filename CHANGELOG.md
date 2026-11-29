@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.7 (2026-11-29)
+
+- **Many more apps get a category.** Besides the apps people commonly run on TrueNAS, the Applications tab now knows
+  every app on the awesome-selfhosted list (over 1,400 names), so an app you install later lands in its category
+  instead of Other. They use the existing categories, by the list's sections: chat, email, wikis, office and the
+  like go under Productivity, forges and databases under Development, identity and passwords under Security. Names
+  that are everyday words ("docs", "drop", "task") are left out, and a name of three letters or fewer only counts
+  as the whole app name, so neither can misfile one of your apps. Also added: Mattermost, Excalidraw, Kasm,
+  RustDesk, NetBox and IT Tools, which aren't on the list.
+
 ## 0.2.6 (2026-11-29)
 
 - **Home Assistant's integration checks pass again.** Since 0.2.3 they failed because the Configure form's help for

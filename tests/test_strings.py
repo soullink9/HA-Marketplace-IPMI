@@ -215,8 +215,29 @@ def test_app_categories():
     other = [app for app in soul if app_categories.app_category(app) == app_categories.OTHER]
     check(not other, f"every app on Soul's TrueNAS has a category ({other or 'none left over'})")
     known = [app for _, _, apps in app_categories.CATEGORIES for app in apps]
-    check(len(known) == len(set(known)), "no app is in two categories")
-    check(all(app == app.lower() for app in known), "app names written in lower case")
+    listed = [app for apps in app_categories.LISTED.values() for app in apps.split()]
+    check(len(known + listed) == len(set(known + listed)), "no app is in two categories")
+    check(all(app == app.lower() for app in known + listed), "app names written in lower case")
+    check(set(app_categories.LISTED) <= set(app_categories.ICONS), "the list's apps only use the existing categories")
+    check(len(listed) > 1000, f"awesome-selfhosted's apps are known ({len(listed)})")
+    generic = {"docs", "drop", "task", "wave", "tube", "reader", "bit", "w"}
+    check(not generic & set(listed), "generic words aren't app names")
+    for app, category in (
+        ("mattermost", "Productivity"),
+        ("rocketchat", "Productivity"),
+        ("navidrome", "Media"),
+        ("frigate", "Home Automation"),
+        ("open-webui", "AI"),
+        ("forgejo", "Development"),
+        ("seafile", "Storage"),
+        ("headscale", "Networking"),
+        ("passbolt", "Security"),
+        ("umami", "Monitoring"),
+        ("luanti", "Games"),
+    ):
+        check(app_categories.app_category(app) == category, f"{app}: {category}")
+    check(app_categories.app_category("lms-2") == "Other", "a short name only counts as the whole app name")
+    check(app_categories.app_category("lms") == "Media", "... and as the whole name it does")
     check(app_categories.app_category("paperless-ngx") == "Productivity", "a known name with a suffix: its category")
     check(app_categories.app_category("Jellyfin_2") == "Media", "case and underscores don't matter")
     check(app_categories.app_category("my-own-app") == "Other", "an unknown app: Other")
