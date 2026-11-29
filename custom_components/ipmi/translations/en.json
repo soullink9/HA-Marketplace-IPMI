@@ -80,9 +80,9 @@
             },
             "data_description": {
               "show_on_dashboard": "Turn off to leave this server off the dashboard.",
-              "web_url": "The server's own web interface, e.g. TrueNAS at https://truenas-01.lan. The dashboard shows a Web UI button next to Console when this is set.",
+              "web_url": "The server's own web interface, e.g. TrueNAS at {web_example}. The dashboard shows a Web UI button next to Console when this is set.",
               "order": "Where this server comes on the dashboard: 1 first, then 2 and so on. Servers without a position come after, by name.",
-              "bmc_url": "The address the Console and Open KVM buttons (and the device page's link) open, e.g. https://ipmi-srv-01.lan. Without one, https:// and the BMC's address.",
+              "bmc_url": "The address the Console and Open KVM buttons (and the device page's link) open, e.g. {bmc_example}. Without one, https:// and the BMC's address.",
               "power_entity": "A power sensor (W) to show instead of IPMI's Power consumption, e.g. a smart plug's. Needed if the BMC reports no power.",
               "energy_entity": "An energy sensor (kWh) for \"Today\" instead of IPMI's Energy sensor.",
               "uptime_entity": "A sensor with the operating system's uptime or boot time. The BMC can't tell, so without one the dashboard shows no uptime.",

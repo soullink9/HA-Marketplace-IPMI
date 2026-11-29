@@ -239,4 +239,9 @@ class IpmiOptionsFlow(OptionsFlowWithReload):
                 OPTIONS_SCHEMA, user_input if user_input is not None else self.config_entry.options
             ),
             errors=errors,
+            # Home Assistant doesn't allow addresses in translations, so the examples come in as placeholders
+            description_placeholders={
+                "bmc_example": "https://ipmi-srv-01.lan",
+                "web_example": "https://truenas-01.lan",
+            },
         )

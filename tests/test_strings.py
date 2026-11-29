@@ -223,6 +223,32 @@ def test_app_categories():
     check(all(icon.startswith("mdi:") for icon in app_categories.ICONS.values()), "every category has an icon")
 
 
+# hassfest's rule (script/hassfest/translations.py): no web addresses in translations, use placeholders
+RE_URL = re.compile(
+    r"(((ftp|ftps|scp|http|https|mqtt|mqtts|socket|socks5):\/\/|www\.)"
+    r"[a-z0-9]+([\-\.]{1}[a-z0-9]+)*\.[a-z]{2,5}(:[0-9]{1,5})?(\/.*)?)",
+    re.IGNORECASE,
+)
+
+
+def strings(node, path=""):
+    """Every text in a translations tree, with where it is."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            yield from strings(value, f"{path}.{key}" if path else key)
+    else:
+        yield path, node
+
+
+def test_no_urls_in_translations():
+    """hassfest fails an integration whose texts contain a web address."""
+    found = [path for path, text in strings(STRINGS) if RE_URL.search(text)]
+    check(not found, f"no web addresses in translations {found or ''}")
+    flow = (SOURCE / "config_flow.py").read_text()
+    for name in set(re.findall(r"\{(\w+)\}", json.dumps(STRINGS["options"]))):
+        check(f'"{name}":' in flow, f"Configure form placeholder {{{name}}} is filled in")
+
+
 if __name__ == "__main__":
     test_entities()
     test_states()
@@ -230,6 +256,7 @@ if __name__ == "__main__":
     test_manifest()
     test_dashboard_files()
     test_app_categories()
+    test_no_urls_in_translations()
     print()
     if FAILURES:
         print(f"{len(FAILURES)} FAILED")

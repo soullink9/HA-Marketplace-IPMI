@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.6 (2026-11-29)
+
+- **Home Assistant's integration checks pass again.** Since 0.2.3 they failed because the Configure form's help for
+  BMC web page and Web UI had example addresses written into the text, which Home Assistant doesn't allow. The
+  examples are now filled in by the form, so the help reads the same. A test now catches an address in the texts
+  before release.
+
 ## 0.2.5 (2026-11-29)
 
 - **A Web UI button per server.** Configure → Dashboard → Web UI takes the address of the server's own web interface
