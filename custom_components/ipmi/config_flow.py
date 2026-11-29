@@ -146,7 +146,10 @@ def _title(info: BmcInfo, host: str) -> str:
 class IpmiConfigFlow(ConfigFlow, domain=DOMAIN):
     """Add a server by its BMC's address and login."""
 
+    # What entry.data and entry.options hold. Any change to them bumps one of these and adds a step to
+    # async_migrate_entry in __init__.py, so existing servers upgrade in place (none yet: 1.1 is the first shape).
     VERSION = 1
+    MINOR_VERSION = 1
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the BMC's address and login, and check them."""

@@ -87,10 +87,24 @@ def device_info(coordinator: IpmiCoordinator) -> DeviceInfo:
     return device
 
 
-class IpmiEntity(CoordinatorEntity[IpmiCoordinator]):
-    """Base for every entity: shared device, naming and unique ID."""
+class IpmiBaseEntity(CoordinatorEntity[IpmiCoordinator]):
+    """What every IPMI entity shares: named by Home Assistant's rules, and renamed in place."""
 
     _attr_has_entity_name = True
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Opt in to Home Assistant 2026.11's in-place rename: when the user changes the entity ID, the entity is
+        updated instead of removed and added again (mandatory from 2027.11).
+
+        Nothing here is keyed on the entity ID (the event log and the dashboard find entities through the
+        coordinator and the entity registry), so there is nothing to re-key.
+        """
+        super().async_entity_id_changed(old_entity_id)
+
+
+class IpmiEntity(IpmiBaseEntity):
+    """Base for every entity with a fixed role (Power, Health, the buttons...): shared device, naming, unique ID."""
 
     def __init__(self, coordinator: IpmiCoordinator, key: str) -> None:
         """An entity with a translation key `key` (its name and icon come from the translations)."""
@@ -100,10 +114,8 @@ class IpmiEntity(CoordinatorEntity[IpmiCoordinator]):
         self._attr_translation_key = key
 
 
-class SdrEntity(CoordinatorEntity[IpmiCoordinator]):
+class SdrEntity(IpmiBaseEntity):
     """Base for an entity made from one of the BMC's sensors; named as the BMC names it."""
-
-    _attr_has_entity_name = True
 
     def __init__(self, coordinator: IpmiCoordinator, key: str) -> None:
         """The entity for the sensor `key` (its name in the SDR)."""

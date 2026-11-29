@@ -1,4 +1,5 @@
-# Checks every push and pull request, weekly (to catch Home Assistant changes), and on demand.
+# Checks every push and pull request, weekly (to catch Home Assistant changes), and on demand: ruff, Home Assistant's
+# hassfest, and the tests and build (scripts/install.sh and scripts/check.sh, the same scripts Gitea runs).
 # Everything here except hassfest can also be run locally; see CONTRIBUTING.md.
 name: CI
 
@@ -9,15 +10,19 @@ on:
     - cron: "0 6 * * 1"
   workflow_dispatch:
 
-# No telemetry and no update checks from any tool a job runs: GitHub CLI (gh) sends usage telemetry and checks for
-# updates of itself and its extensions unless told not to, pip asks PyPI whether a newer pip exists, and DO_NOT_TRACK
-# is the common opt-out other tools honour. tests/test_release.py checks every workflow sets all of them.
 env:
+  # No telemetry from any tool a job runs (gh's opt-out, and DO_NOT_TRACK for the rest). Checked by test_release.py.
   GH_TELEMETRY: "false"
+  DO_NOT_TRACK: "1"
+  # ...and no update checks: gh's for itself and its extensions, pip's for a newer pip
   GH_NO_UPDATE_NOTIFIER: "1"
   GH_NO_EXTENSION_UPDATE_NOTIFIER: "1"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
-  DO_NOT_TRACK: "1"
+
+# Every step is bash (the same as on Gitea, where the runner would otherwise use sh).
+defaults:
+  run:
+    shell: bash
 
 permissions:
   contents: read
@@ -27,40 +32,43 @@ jobs:
     name: Lint and format (ruff)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      # Plain git, not actions/checkout: on pull requests to a public repository, checkout sends GitHub a report
+      # with no way to turn it off (see docs/Privacy.md).
+      - name: Get the code
+        run: |
+          git init -q . && git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - run: 'python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt'
-      - run: ruff check
-      - run: ruff format --check
+      - run: scripts/install.sh lint
+      - run: scripts/check.sh lint
 
   hassfest:
     name: Home Assistant's integration checks (hassfest)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      # Plain git, not actions/checkout: on pull requests to a public repository, checkout sends GitHub a report
+      # with no way to turn it off (see docs/Privacy.md).
+      - name: Get the code
+        run: |
+          git init -q . && git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
       - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235 # master, 2026-11-23
 
   tests:
-    name: Tests (against fake BMCs)
+    name: Tests (against fake BMCs), frontend tests and the build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      # Plain git, not actions/checkout: on pull requests to a public repository, checkout sends GitHub a report
+      # with no way to turn it off (see docs/Privacy.md).
+      - name: Get the code
+        run: |
+          git init -q . && git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      # IPMI needs Home Assistant 2026.11 or newer, which runs on Python 3.14
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      # The tests need the real pyghmi (pinned, with its hashes, in requirements-ci.txt)
-      - run: 'python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt'
-      - run: python tests/test_client.py
-      - run: python tests/test_pyghmi.py
-      - run: python tests/test_strings.py
-      - run: python tests/test_release.py
-      - name: Build ipmi.zip, and check it installs
-        run: python scripts/build_package.py
+      - run: scripts/install.sh all
+      - run: scripts/check.sh tests

@@ -47,6 +47,11 @@ class EventLogEvent(IpmiEntity, EventEntity):
         self.async_on_remove(lambda: self.coordinator.sel_listeners.remove(self._new_entry))
 
     @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Renamed in place (see IpmiBaseEntity): the listener added above is the entity itself, not its ID."""
+        super().async_entity_id_changed(old_entity_id)
+
+    @callback
     def _new_entry(self, entry: dict[str, Any]) -> None:
         """Fire the event for one new entry."""
         attributes = {key: value for key, value in entry.items() if key != "severity"}

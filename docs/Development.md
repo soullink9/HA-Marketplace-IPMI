@@ -6,19 +6,16 @@ This page explains how the code fits together. How to check a change and how to 
 ## File structure
 
 ```text
-README.md                 the front page; CHANGELOG.md and CONTRIBUTING.md sit next to it
-docs/                     every other page
-scripts/                  the release helpers both release workflows use
+README.md                 the front page; CHANGELOG.md, CONTRIBUTING.md, SECURITY.md, CODE_OF_CONDUCT.md beside it
+hacs.json                 the Marketplace's file: name and minimum Home Assistant
+pyproject.toml            ruff and pytest settings
+requirements-ci.txt       ruff, pinned by version and hash
+requirements_test.txt     the test dependencies, pinned exactly
+docs/                     every other page; docs/images/ has the logo, screenshots and icon.svg (the icon's source)
+scripts/                  install.sh and check.sh (what CI runs), and the release helpers
 .gitea/workflows/         tests and releases on Gitea, the main copy (no GitHub needed)
-.github/workflows/        GitHub's checks (hassfest, the Marketplace's) and its copy of each release
-tests/
-├── README.md                   what each test checks
-├── fake_bmc.py                 fake BMCs behind a stand-in for pyghmi
-├── test_client.py              the BMC client against the fake BMCs (CI)
-├── test_pyghmi.py              the BMC client with the real pyghmi, against pyghmi's test BMC (CI)
-├── test_strings.py             names, labels and icons are all there (CI)
-├── test_release.py             the release scripts, telemetry and pinning in the workflows (CI)
-└── test_home_assistant.py      the whole integration in a real Home Assistant (before each release)
+.github/workflows/        GitHub's checks (CI with hassfest, the Marketplace's Validate) and its copy of each release
+tests/                    pytest with a real Home Assistant, plus tests/frontend/ for the dashboard (see Testing)
 custom_components/ipmi/
 ├── __init__.py                 setup and unload
 ├── manifest.json               metadata, the pyghmi requirement and the version number
@@ -29,9 +26,13 @@ custom_components/ipmi/
 ├── sensor.py binary_sensor.py button.py switch.py select.py number.py event.py
 ├── config_flow.py              setup, reauth, reconfigure, the Configure form
 ├── diagnostics.py              Download diagnostics (redacted)
-├── translations/en.json        every name and label
+├── dashboard.py                the Home Lab dashboard: serves frontend/, its websocket commands and its model
+├── app_categories.py           the Applications tab's built-in app categories
+├── frontend/                   ipmi-dashboard.js (the cards and strategy), ipmi-helpers.js (pure helpers), server.svg
+├── translations/en.json        every name, label and message
 ├── icons.json                  entity icons, by translation key
-└── brand/                      integration icon
+├── brand/                      integration icon (256 and 512 px)
+└── LICENSE                     MIT, shipped in the release zip
 ```
 
 ## How an update works
@@ -67,21 +68,62 @@ Unique IDs must never change: entity IDs and history hang on them.
 The commands are in `const.py` with their section of the IPMI 2.0 specification (rev. 1.1). DCMI power reading is
 DCMI 1.5 section 6.6.1. The ASRock Rack fan commands are described in [ASRock Rack](ASRock-Rack.md).
 
+## Config entries and IDs
+
+- `entry.data`: host, port, user name, password. `entry.options`: scan interval, groups, and the `dashboard` section.
+  The flow's `VERSION` and `MINOR_VERSION` (1.1) describe that shape; a change to it bumps one of them and adds a
+  step to `async_migrate_entry` in `__init__.py`, with a test from every older version.
+- The config entry's unique ID is the system GUID (or `mac-<BMC MAC>` when the GUID is blank), so a BMC that moves
+  to a new address is recognised. Reconfigure refuses an address that answers as a different server.
+- Every entity opts in to Home Assistant 2026.11's in-place entity ID change (`async_entity_id_changed` on the base
+  entity, and on each class with its own `async_added_to_hass`); `tests/test_entity.py` checks the rule.
+
+## Home Assistant's quality scale
+
+The quality scale's rules are the checklist for reviews. Where IPMI deliberately differs:
+
+| Rule | What IPMI does, and why |
+|---|---|
+| Parallel updates | 0 for the reading platforms; 1 for buttons, switches, selects and numbers, because a BMC session carries one request at a time, so commands are sent one by one |
+| Test coverage | Every config flow path is tested; the BMC is faked (`tests/fake_bmc.py`) rather than recorded, since a recorded IPMI session can't be replayed |
+| Discovery | Not supported: BMCs don't announce themselves on the network in a way Home Assistant can discover |
+| Stale devices | One device per config entry; deleting the entry removes it, so there's nothing to clean up separately |
+
+## Security trade-offs
+
+- **No TLS, private addresses allowed.** IPMI is a LAN protocol over UDP with no TLS, and BMCs live on private
+  networks, so blocking private addresses (as an internet integration would) would make it useless. Instead the docs
+  say to keep BMCs on a trusted management network.
+- **No redirects to follow.** There are no HTTP requests: the only addresses typed into Configure (BMC web page, Web
+  UI) are links the dashboard opens in your browser, checked to be `http://` or `https://` pages.
+- **OEM commands.** Only those documented for a make, with their source in `docs/`; ASRock's neighbouring 0x3A 0xDC
+  is a factory reset and is never sent.
+
 ## Testing
 
 ```bash
-python3 tests/test_client.py
-python3 tests/test_pyghmi.py
-python3 tests/test_strings.py
-python3 tests/test_release.py
-python3 tests/test_home_assistant.py   # needs Home Assistant 2026.11 installed
+scripts/install.sh all                  # ruff, the test dependencies, and Node if missing
+scripts/check.sh all                    # ruff, pytest, node --test, and building ipmi.zip
 ```
 
-`fake_bmc.py` models an X570D4U-2L2T on BMC 1.35.00 (its sensors, ASRock's fan commands with the 30-63 scale and
-the 8-step limit, no Get Fan Mode) and a generic board (blank GUID, DCMI, a failed PSU). When a real BMC does
-something the fakes don't, add it to the fake and a check for it.
+The tests run a real Home Assistant (pytest-homeassistant-custom-component) against fake BMCs: `fake_bmc.py` models
+an X570D4U-2L2T on BMC 1.35.00 (its sensors, ASRock's fan commands with the 30 to 63 scale and the 8-step limit, no
+Get Fan Mode) and a generic board (blank GUID, DCMI, a failed PSU). When a real BMC does something the fakes don't,
+add it to the fake and a test for it. `test_pyghmi.py` runs the client with the real pyghmi against pyghmi's own test
+BMC. [tests/README.md](../tests/README.md) lists what each file checks.
 
 ## Tests and releases: the files
 
-The workflows and `scripts/` follow the same layout as the owner's other Marketplace integrations: see
-[CONTRIBUTING.md](../CONTRIBUTING.md#releasing).
+| File | What it does |
+|---|---|
+| `scripts/install.sh` | Installs ruff (hashed) and, for the tests, requirements_test.txt and Node |
+| `scripts/check.sh` | ruff, pytest, the frontend tests, and building the zip: every check, the same on Gitea, GitHub and by hand |
+| `scripts/build_package.py` | Builds `dist/ipmi.zip` byte for byte the same every time, then checks it |
+| `scripts/check_package.py` | Checks the zip installs as `custom_components/ipmi/`, at the manifest's version, with the brand icon |
+| `scripts/release_notes.py` | Checks the tag against the manifest and CHANGELOG.md, and writes the release notes |
+| `scripts/publish_gitea_release.py` | Publishes the release on Gitea through its API |
+| `scripts/plan_github_releases.py` | Lists the version tags GitHub has no release for yet |
+| `.gitea/workflows/test.yml`, `release.yml` | Gitea: every check on each push; the release on a version tag |
+| `.github/workflows/ci.yml`, `validate.yml`, `release.yml` | GitHub: ruff, hassfest and the tests; the HACS action; the same releases as Gitea |
+
+How to release is in [CONTRIBUTING.md](../CONTRIBUTING.md#releasing).

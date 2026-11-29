@@ -1,8 +1,10 @@
-"""A fake BMC behind a stand-in for pyghmi, so the integration can be tested with no server.
+"""Fake BMCs, so the integration can be tested with no server.
 
-Importing this module registers stand-ins for the parts of pyghmi the integration uses (pyghmi.ipmi.command.Command,
-pyghmi.ipmi.fru.FRU, pyghmi.exceptions, pyghmi.constants). Command(bmc=host, port=port, ...) connects to the
-FakeBmc registered under (host, port) in BMCS.
+The real pyghmi is installed for the tests (requirements_test.txt), but the integration's client is pointed at these
+fakes instead of the network: an autouse fixture in conftest.py replaces pyghmi's Command and FRU classes with the
+ones below for the length of a test. Command(bmc=host, port=port, ...) then connects to the FakeBmc registered under
+(host, port) in BMCS. Errors are pyghmi's own IpmiException, so the client handles them exactly as it does a real
+BMC's.
 
 Two boards:
 - x570d4u(): an ASRock Rack X570D4U-2L2T on BMC 1.35.00, with the sensors its BMC lists, ASRock's fan commands with
@@ -12,27 +14,10 @@ Two boards:
 
 from dataclasses import dataclass, field
 import struct
-import sys
 import types
 
-
-def _stub(name, **attrs):
-    module = types.ModuleType(name)
-    module.__dict__.update(attrs)
-    sys.modules[name] = module
-    return module
-
-
-class IpmiException(Exception):
-    def __init__(self, text="", code=0):
-        super().__init__(text)
-        self.ipmicode = code
-
-
-class Health:
-    Ok = 0
-    Warning, Critical, Failed = 1, 2, 4
-
+from pyghmi.constants import Health
+from pyghmi.exceptions import IpmiException
 
 BMCS = {}  # (host, port) -> FakeBmc
 
@@ -336,19 +321,6 @@ class FRU:
     def __init__(self, ipmicmd=None, fruid=0, sdr=None, rawdata=None):
         ipmicmd._check()
         self.info = dict(ipmicmd.fake.fru)
-
-
-_stub("pyghmi")
-_stub("pyghmi.exceptions", IpmiException=IpmiException, PyghmiException=Exception)
-_stub("pyghmi.constants", Health=Health)
-_stub("pyghmi.ipmi")
-_stub("pyghmi.ipmi.command", Command=Command)
-_stub("pyghmi.ipmi.fru", FRU=FRU)
-sys.modules["pyghmi"].exceptions = sys.modules["pyghmi.exceptions"]
-sys.modules["pyghmi"].constants = sys.modules["pyghmi.constants"]
-sys.modules["pyghmi"].ipmi = sys.modules["pyghmi.ipmi"]
-sys.modules["pyghmi.ipmi"].command = sys.modules["pyghmi.ipmi.command"]
-sys.modules["pyghmi.ipmi"].fru = sys.modules["pyghmi.ipmi.fru"]
 
 
 # ---------------------------------------------------------------------------------------------------------------

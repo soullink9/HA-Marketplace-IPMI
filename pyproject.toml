@@ -1,17 +1,17 @@
 # Tooling settings only: Home Assistant installs the integration from custom_components/ipmi/, so nothing
-# here is needed to run it. CI (.github/workflows/ci.yml) uses these.
+# here is needed to run it.
 
 [tool.ruff]
 line-length = 120
-target-version = "py314"
+target-version = "py314"   # match the Python that Home Assistant 2026.11 runs on
 
 [tool.ruff.lint]
 # pyflakes, pycodestyle, bugbear, import order, simplifications, comprehensions, and a docstring on everything
 select = ["F", "E", "W", "B", "I", "SIM", "C4", "D1"]
 ignore = [
-    "E501",  # the formatter sets line length; long strings, prompts and data rows are left whole
-    "B905",  # zip() without strict=: the pairs in this code are always the same length
-    "SIM108",  # a plain if/else is often clearer than a long conditional expression (see CONTRIBUTING.md)
+    "E501",  # the formatter sets line length; long strings and data rows are left whole
+    "B905",  # zip() without strict=
+    "SIM108",  # a plain if/else is often clearer than a long conditional expression
 ]
 
 [tool.ruff.lint.isort]
@@ -20,8 +20,11 @@ known-first-party = ["custom_components", "ipmi"]
 combine-as-imports = true
 
 [tool.ruff.lint.per-file-ignores]
-# The tests follow one layout (see CONTRIBUTING.md): fake_bmc.py is a stand-in for pyghmi and a fake BMC, test_*.py the
-# scripts to run. The stand-in mirrors pyghmi's own classes, so it carries no docstrings of its own; the tests favour
-# short, direct code, and import the integration only after the stand-in is registered (E402).
-"tests/fake_*.py" = ["D1", "E402", "E702", "E731", "C408"]
-"tests/test_*.py" = ["D101", "D102", "D103", "D105", "D107", "E402", "E731", "E741", "C408", "SIM102", "SIM105", "SIM113"]
+# Tests favour short, direct code. fake_bmc.py mirrors pyghmi's own classes and packs its sensor tables densely
+# (E702, E741); test_release.py imports scripts/ after putting it on the path (E402).
+"tests/*.py" = ["D1", "E402", "E702", "E731", "E741", "C408", "SIM102", "SIM105", "SIM113", "SIM117"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["."]  # custom_components/ is imported from the repository root

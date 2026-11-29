@@ -71,20 +71,7 @@ After a power command the states are read again at once and after 5 seconds.
 | Event log (event entity) | Fires for each new entry; event type `ok`, `warning`, `critical` or `failed`, with the entry's fields |
 | Clear event log | Empties the log |
 
-Example: notify on any critical event.
-
-```yaml
-triggers:
-  - trigger: state
-    entity_id: event.x570d4u_2l2t_192_168_1_20_event_log
-conditions:
-  - condition: template
-    value_template: "{{ trigger.to_state.attributes.event_type in ['critical', 'failed'] }}"
-actions:
-  - action: notify.notify
-    data:
-      message: "{{ trigger.to_state.attributes.sensor }}: {{ trigger.to_state.attributes.event }}"
-```
+[Dashboards and Automations](Dashboards-and-Automations.md#automations) has example automations.
 
 ## BMC details
 

@@ -1,0 +1,80 @@
+"""Shared fixtures: custom integrations on, pyghmi pointed at the fake BMCs, and a server set up the way Home
+Assistant sets one up (a config entry added, then set up through the config entries manager)."""
+
+from collections.abc import Iterator
+
+import fake_bmc
+from homeassistant.core import HomeAssistant
+from pyghmi.ipmi import command as ipmi_command, fru as ipmi_fru
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.ipmi.const import DEFAULT_GROUPS, DOMAIN
+
+# Soul's board as the config flow stores it; entity IDs start with the device's name, "X570D4U-2L2T (192.0.2.20)"
+LOGIN = {"host": "192.0.2.20", "port": 623, "username": "admin", "password": "secret"}
+GUID = "04030201-0605-0807-090a-0b0c0d0e0f10"
+PREFIX = "x570d4u_2l2t_192_0_2_20"
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
+    """Let Home Assistant load custom_components/ipmi in every test."""
+
+
+@pytest.fixture(autouse=True)
+def fake_pyghmi(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Send every pyghmi login and command to the fake BMCs instead of the network (test_pyghmi.py uses the real
+    pyghmi in a separate process, so this doesn't reach it)."""
+    monkeypatch.setattr(ipmi_command, "Command", fake_bmc.Command)
+    monkeypatch.setattr(ipmi_fru, "FRU", fake_bmc.FRU)
+    fake_bmc.BMCS.clear()
+    fake_bmc.FakeSession.initting_sessions.clear()
+    yield
+    fake_bmc.BMCS.clear()
+
+
+@pytest.fixture
+def bmc() -> fake_bmc.FakeBmc:
+    """Soul's board: an ASRock Rack X570D4U-2L2T on BMC 1.35.00, at LOGIN's address."""
+    return fake_bmc.x570d4u()
+
+
+@pytest.fixture
+def entry(hass: HomeAssistant) -> MockConfigEntry:
+    """A config entry for the X570D4U-2L2T, as the config flow would have made it."""
+    config_entry = MockConfigEntry(
+        domain=DOMAIN, title="X570D4U-2L2T (192.0.2.20)", unique_id=GUID, data=dict(LOGIN), version=1, minor_version=1
+    )
+    config_entry.add_to_hass(hass)
+    return config_entry
+
+
+@pytest.fixture
+async def loaded(hass: HomeAssistant, bmc: fake_bmc.FakeBmc, entry: MockConfigEntry) -> MockConfigEntry:
+    """The X570D4U-2L2T set up in Home Assistant, every default group shown."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def refresh(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Poll the BMC now, as the next update would."""
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+
+
+def state(hass: HomeAssistant, entity_id: str) -> str | None:
+    """An entity's state, or None if it doesn't exist."""
+    found = hass.states.get(entity_id)
+    return found.state if found else None
+
+
+async def set_options(hass: HomeAssistant, entry: MockConfigEntry, options: dict) -> MockConfigEntry:
+    """Save the Configure form with `options` (merged over the defaults), as a user would, and wait for the reload."""
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    form = {"scan_interval": 30, "groups": entry.options.get("groups", list(DEFAULT_GROUPS)), "dashboard": {}}
+    result = await hass.config_entries.options.async_configure(flow["flow_id"], {**form, **options})
+    await hass.async_block_till_done()
+    assert "errors" not in result or not result["errors"], result
+    return entry

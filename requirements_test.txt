@@ -1,0 +1,12 @@
+# The tests' dependencies, pinned exactly. Install with: python -m pip install -r requirements_test.txt
+#
+# pytest-homeassistant-custom-component brings Home Assistant itself, pytest and the rest, pinned. 0.13.375 is the
+# newest and brings Home Assistant 2026.10.4: no version for 2026.11 exists yet, so the tests run on 2026.10.4 while
+# the integration targets 2026.11 (hacs.json). Bump it once one for 2026.11 is out.
+pytest-homeassistant-custom-component==0.13.375
+# The integration's manifest depends on the frontend (it serves the Home Lab dashboard's cards), which Home Assistant
+# installs as this package; the version is the one Home Assistant 2026.10.4's frontend pins.
+home-assistant-frontend==20260930.5
+# The integration's own requirement, at the version manifest.json pins (test_pyghmi.py runs it for real; a test
+# checks the two agree).
+pyghmi==1.6.19

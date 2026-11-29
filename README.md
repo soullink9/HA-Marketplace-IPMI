@@ -1,70 +1,100 @@
-<p align="center"><img src="docs/images/logo.png" alt="" width="128"></p>
+# Disclosure
 
-# IPMI for Home Assistant
+This project was primarily created for personal use and for my family. While I may provide updates, they are not guaranteed. However, if you've stumbled upon this and find it interesting, feel free to download and use it. I had a great time building this and hope you enjoy it.
 
-Monitor and control your servers through their BMC (the IPMI management controller on server motherboards), from
-Home Assistant: every temperature, fan, voltage and power sensor the board has, its health and event log, and
-buttons to power it on, shut it down, reset or power cycle it. It works with any board that speaks IPMI 2.0 over the
-network, and has extra support for ASRock Rack boards (fan control).
+Note: Built with the assistance of Claude.ai. I'm putting it here now so you don't have to hunt for it below.
 
-Built and tested with an ASRock Rack X570D4U-2L2T (BMC 1.35.00). Needs Home Assistant 2026.11 or newer.
+<p align="center">
+  <img src="docs/images/logo.png" alt="soullink9 logo" width="200">
+</p>
 
-**[Open this repository in your Home Assistant's Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=soullink9&repository=HA-Marketplace-IPMI&category=integration)**
-· **[Start setting up IPMI in your Home Assistant](https://my.home-assistant.io/redirect/config_flow_start/?domain=ipmi)**
+# Intelligent Platform Management Interface (IPMI)
 
-## What you get
+Monitor and control your servers from Home Assistant through their BMC, the management controller built into server
+motherboards. It works with any board that speaks IPMI 2.0 over the network, and has extra support for ASRock Rack
+boards. Built for home labs: it was made for, and tested with, an ASRock Rack X570D4U-2L2T on BMC 1.35.00.
 
-For each server, a device with:
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=soullink9&repository=HA-Marketplace-IPMI&category=integration)
 
-| Group | Entities |
-|---|---|
-| Always | Powered on, Problem, Health |
-| Temperatures | Every temperature sensor (CPU, board, chipset, DIMMs, PSU...) |
-| Fans | Every fan speed (RPM), and on ASRock Rack boards each header's duty (%) |
-| Voltages | Every voltage rail (12V, 5V, 3.3V, VCPU, VSOC, battery...) |
-| Power readings | PSU input/output power, current and voltage; DCMI power consumption where measured |
-| Status sensors | PSU status, AC lost, chassis intrusion, CPU PROCHOT and THERMTRIP... as problem sensors |
-| Chassis status | Chassis intrusion, cooling, drive and power faults, power overload and interlock, front panel lockout |
-| Event log | Last event and its time, the number of entries, an Event log entity for automations, Clear event log |
-| Power controls | Power switch (on / graceful shutdown); Power on, Shut down, Power off (force), Reset, Power cycle |
-| Advanced controls | Next boot device, what to do after a power cut, Identify LED, NMI, Restart BMC |
-| BMC details | BMC firmware, BIOS version, BMC IP and MAC address, power-on hours |
-| Fan control (off until chosen) | ASRock Rack: Fan mode (automatic/manual) and a duty control for each fan header |
+[![Open your Home Assistant instance and start setting up IPMI.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ipmi)
 
-And a **Home Lab dashboard** (admins only, created for you): every server at a glance, a tab per server with its
-power controls, sensors and event log, and your TrueNAS apps when [TrueNAS
-Apps](https://github.com/soullink9/HA-Marketplace-TrueNAS-Apps) is set up. It follows your light/dark setting and
-loads nothing from the internet. See [Dashboard](docs/Dashboard.md).
+- **Every sensor the board has**: temperatures (CPU, board, chipset, memory, power supply), fan speeds, voltage
+  rails, power supply readings, and the BMC's state sensors such as AC lost, chassis intrusion, PROCHOT and THERMTRIP.
+- **Health at a glance**: a Health sensor (ok, warning, critical or failed) and a Problem sensor that turns on when
+  anything is wrong, with the reason.
+- **Power controls**: a Power switch, and Power on, Shut down, Power off, Reset and Power cycle buttons.
+- **Power and energy**: the server's power draw and an Energy sensor you can add to Home Assistant's Energy dashboard.
+- **The event log**: the last event, an Event log entity that fires for each new entry (for automations), and a
+  Clear event log button.
+- **Advanced controls**: the next boot device, what to do after a power cut, the identify LED, and restarting the BMC.
+- **Fan control on ASRock Rack boards**: fan mode and a duty control for each fan header, off until you choose it.
+- **A Home Lab dashboard**, created for you (admins only): every server at a glance, a tab per server, and your
+  TrueNAS apps when [TrueNAS Apps](https://github.com/soullink9/HA-Marketplace-TrueNAS-Apps) is set up. It follows
+  your light or dark theme and loads nothing from the internet.
+- Setup and settings are done entirely in the UI, with no YAML, API keys or extra packages.
+
+Each server appears as a device named after its board, with every entity on it, ready for dashboards, automations
+and notifications. Choose which groups of entities to show in **Configure**. This is a hobby project: commands go
+straight to your servers' BMCs, so try the power buttons and fan control on a server where an unexpected shutdown
+does no harm before you rely on them.
 
 ![The Home Lab dashboard](docs/images/dashboard-overview.png)
 
-Choose which groups to show in **Configure**; see [Settings](docs/Settings.md). [Entities](docs/Entities.md)
-describes each one.
-
 ## Install
 
-1. Install from the Marketplace: **Settings → Marketplace**, search for **IPMI** (or use the first link above),
-   and install it. Or copy `custom_components/ipmi/` from the latest release's `ipmi.zip` into
-   `/config/custom_components/` and restart Home Assistant.
-2. Turn on IPMI over LAN on each server's BMC, and make a BMC user for Home Assistant.
-3. **Settings → Devices & services → Add integration → IPMI**, and enter the BMC's address and login. Repeat for
-   each server.
+**Needs:** Home Assistant 2026.11 or newer.
 
-[Installation](docs/Installation.md) has the details, including the BMC settings.
+1. **Download.** Install **IPMI** from the Marketplace (**Settings → Marketplace**), or copy the
+   [`custom_components/ipmi`](custom_components/ipmi) folder into `/config/custom_components/` and restart Home
+   Assistant.
+2. **Add the integration.** First turn on IPMI over LAN on each server's BMC and make a BMC user for Home Assistant
+   ([Installation](docs/Installation.md) shows how). Then go to Settings → Devices & services → Add integration →
+   **IPMI**, and enter the BMC's address and login. Repeat for each server.
+3. **Configure.** Open the integration and choose **Configure** on a server to set how often it's read, which groups
+   of entities to show (fan control is off until you turn it on), and what the Home Lab dashboard shows for it. The
+   [Settings](docs/Settings.md) page explains each option.
 
 ## Documentation
 
-- [Installation](docs/Installation.md): the BMC's settings, the user to make, adding a server
-- [Settings](docs/Settings.md): the Configure form
-- [Dashboard](docs/Dashboard.md): the Home Lab dashboard
-- [Entities](docs/Entities.md): every entity, what it means, and example automations
-- [ASRock Rack](docs/ASRock-Rack.md): fan control, and what the X570D4U-2L2T's BMC offers
-- [Troubleshooting](docs/Troubleshooting.md)
-- [Privacy](docs/Privacy.md): it only talks to your BMCs
-<!-- ha-marketplace:exclude-start -->
-- [Development](docs/Development.md) and [CONTRIBUTING.md](CONTRIBUTING.md)
-<!-- ha-marketplace:exclude-end -->
+The other pages here cover everything else:
+
+| Page | What's in it |
+|---|---|
+| [Installation](docs/Installation.md) | Getting the BMC ready, installing, adding a server, updating and removing |
+| [Settings](docs/Settings.md) | Every option on the Configure form, with its default |
+| [Entities](docs/Entities.md) | Every entity, grouped by type, with entity ID examples, units and attributes |
+| [Dashboards and Automations](docs/Dashboards-and-Automations.md) | The Home Lab dashboard, and example automations |
+| [How the Numbers Work](docs/How-the-Numbers-Work.md) | Where each value comes from: health, power draw, energy, fan duty |
+| [ASRock Rack](docs/ASRock-Rack.md) | Fan control, and what the X570D4U-2L2T's BMC offers |
+| [Troubleshooting](docs/Troubleshooting.md) | Debug logging, common questions and known issues |
+| [Privacy](docs/Privacy.md) | Exactly what is sent, and to whom; telemetry; security |
+| [Development](docs/Development.md) | How the code is laid out and how it works inside |
+
+## Privacy and Security
+
+There are no accounts, API keys or tracking. The integration only talks to the BMCs you add, over your own network
+(IPMI on UDP port 623), and contacts nothing on the internet. The BMC login is stored in Home Assistant's config
+entry, like every integration's credentials, and never appears in the logs or in Download diagnostics. There is no
+telemetry anywhere in the project: the CI workflows also switch off the GitHub CLI's opt-out telemetry. See
+[Privacy](docs/Privacy.md) for every request, and [SECURITY.md](SECURITY.md) to report a vulnerability.
+
+## Contributing
+
+Bug reports and pull requests are welcome: [open an issue](https://github.com/soullink9/HA-Marketplace-IPMI/issues/new/choose).
+The [Development](docs/Development.md) page explains where things live and how it works inside.
+
+## Credits
+
+This project talks to BMCs with **[pyghmi](https://opendev.org/x/pyghmi)**, OpenStack's IPMI library, licensed under
+the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The Home Lab dashboard's built-in app categories
+include the app names and sections of the **[awesome-selfhosted](https://github.com/awesome-selfhosted/awesome-selfhosted)**
+list, licensed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
+
+This project is not affiliated with or endorsed by ASRock Rack, the OpenStack project, TrueNAS (iXsystems) or the
+awesome-selfhosted project. The icon is original artwork made for this project.
+
+Everything else was written for this project, with help from Claude, Anthropic's AI model.
 
 ## License
 
-MIT. See [LICENSE](LICENSE). It uses [pyghmi](https://opendev.org/x/pyghmi) (Apache 2.0) for IPMI.
+[MIT License](custom_components/ipmi/LICENSE). You may use, copy, change and share this integration freely, as long as you keep the copyright notice.

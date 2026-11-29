@@ -1,5 +1,5 @@
-"""The Download diagnostics file: what the BMC reports, for bug reports. The login, serial numbers, addresses
-and GUID are removed."""
+"""The Download diagnostics file: what the BMC reports, for bug reports. The login, serial numbers, addresses, the
+GUID, and the dashboard settings that say where a server is or how to reach it are removed."""
 
 from dataclasses import asdict
 from typing import Any
@@ -8,6 +8,7 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 
+from .const import CONF_ASSET_TAG, CONF_BMC_URL, CONF_LOCATION, CONF_WEB_URL
 from .coordinator import IpmiConfigEntry
 
 TO_REDACT = {
@@ -20,6 +21,11 @@ TO_REDACT = {
     "mac_address",
     "unique_id",
     "title",
+    # Configure → Dashboard, and the board's own asset tag: where the server is, and its web addresses
+    CONF_ASSET_TAG,
+    CONF_BMC_URL,
+    CONF_LOCATION,
+    CONF_WEB_URL,
 }
 
 

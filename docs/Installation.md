@@ -1,8 +1,10 @@
 # Installation
 
-**Needs:** Home Assistant **2026.11 or newer**. IPMI follows the latest Home Assistant release only, and each release
-says in the Marketplace which Home Assistant it needs, so the Marketplace never offers you one your Home Assistant
-can't run.
+**Needs:** Home Assistant 2026.11 or newer, and a network path from Home Assistant to each server's BMC (UDP port
+623). Nothing on the internet is needed once it's installed.
+
+IPMI follows the latest Home Assistant release only, and each release says in the Marketplace which Home Assistant
+it needs, so the Marketplace never offers you one your Home Assistant can't run.
 
 ## 1. Install the integration
 
@@ -61,6 +63,14 @@ password changes, Home Assistant asks for the new one; to change the address or 
 integration entry.
 
 Next: [Settings](Settings.md) to choose what each server shows.
+
+## Updating
+
+- **From the Marketplace:** updates show up under **Settings → Updates**. Install it, then restart Home Assistant
+  when the Marketplace asks (it offers the restart as a repair). The [changelog](../CHANGELOG.md) says what changed.
+- **By hand:** replace the whole `/config/custom_components/ipmi/` folder with the new release's and restart.
+
+Your servers, settings and entities stay as they are.
 
 ## Removing
 

@@ -1,5 +1,33 @@
 # Changelog
 
+## 2026.11.29
+
+IPMI now follows the same playbook as its author's other Home Assistant Marketplace integrations: date versions, the same
+README layout, and a full test suite in a real Home Assistant on every push. Almost nothing changes in how it works.
+
+- **Versions are now dates.** This release is 2026.11.29, after 0.2.8. The Marketplace offers it as an update as
+  usual; a second release on the same day would be 2026.11.29.2.
+- **Warnings no longer show as critical on the Home Lab dashboard.** An event log entry for a warning limit ("Upper
+  non-critical going high") was labelled Critical because its text contains "critical". It's now a Warning.
+- **Renaming an entity's ID keeps it in place.** IPMI's entities take up Home Assistant 2026.11's new way of
+  changing an entity ID: the entity is updated rather than removed and added again.
+- **Download diagnostics leaves out more.** The board's asset tag and the dashboard settings that say where a server
+  is (location, asset tag, BMC web page, Web UI address) are now removed too.
+
+### Repository
+
+- Tests are pytest suites run in a real Home Assistant (pytest-homeassistant-custom-component, pinned in the new
+  `requirements_test.txt`), split by platform as the playbook lays out, and run by CI on Gitea and GitHub instead of
+  by hand. The dashboard's pure helpers moved to `frontend/ipmi-helpers.js` and have `node --test` tests.
+- Shared CI steps live in `scripts/install.sh` and `scripts/check.sh`; every workflow uses bash; pull request
+  workflows fetch with plain git instead of `actions/checkout` (which sends a report that can't be turned off).
+- Release scripts accept only date version tags (`v2026.11.29`, `v2026.11.29.2`) and make no pre-releases; titles
+  are `V<version>`. `requirements-ci.txt` now holds ruff only.
+- New: `SECURITY.md`, `docs/How-the-Numbers-Work.md`, `docs/images/icon.svg` (the icon's source). The dashboard page
+  is now `docs/Dashboards-and-Automations.md`, with example automations. README, CONTRIBUTING.md, Privacy,
+  Development, Installation and Settings follow the playbook's layout; the Code of Conduct is the Contributor
+  Covenant 2.1. The README shows the two My Home Assistant buttons as images again, as the layout asks.
+
 ## 0.2.8 (2026-11-29)
 
 - **Smooth updates on the Home Lab dashboard.** When a reading changed, every card used to be rebuilt from scratch:
@@ -69,7 +97,7 @@
 ## 0.2.0 (2026-11-28)
 
 The Home Lab dashboard ([#1](https://github.com/soullink9/HA-Marketplace-IPMI/issues/1)). See
-[Dashboard](docs/Dashboard.md).
+[Dashboard](docs/Dashboards-and-Automations.md).
 
 - **A Home Lab dashboard, made for you.** The first time an administrator opens Home Assistant, IPMI adds a *Home
   Lab* dashboard to the sidebar (admins only, since it has the power buttons). An Overview tab with every server, a

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="IPMI: a rack of three servers">
+  <!-- Source art for IPMI's brand icon (custom_components/ipmi/brand/icon.png 256 px, icon@2x.png 512 px) and the
+       README logo (docs/images/logo.png 512 px): export it at those sizes with a transparent background. Original
+       artwork made for this project; MIT like the rest. -->
+  <rect x="16" y="16" width="480" height="480" rx="96" fill="#1e406e"/>
+  <g>
+    <rect x="80" y="88" width="352" height="88" rx="20" fill="#ebf1f8"/>
+    <g fill="#1e406e"><rect x="120" y="116" width="16" height="32"/><rect x="156" y="116" width="16" height="32"/><rect x="192" y="116" width="16" height="32"/><rect x="228" y="116" width="16" height="32"/></g>
+    <circle cx="388" cy="132" r="16" fill="#2ecc71"/>
+  </g>
+  <g>
+    <rect x="80" y="216" width="352" height="88" rx="20" fill="#ebf1f8"/>
+    <g fill="#1e406e"><rect x="120" y="244" width="16" height="32"/><rect x="156" y="244" width="16" height="32"/><rect x="192" y="244" width="16" height="32"/><rect x="228" y="244" width="16" height="32"/></g>
+    <circle cx="388" cy="260" r="16" fill="#2ecc71"/>
+  </g>
+  <g>
+    <rect x="80" y="344" width="352" height="88" rx="20" fill="#ebf1f8"/>
+    <g fill="#1e406e"><rect x="120" y="372" width="16" height="32"/><rect x="156" y="372" width="16" height="32"/><rect x="192" y="372" width="16" height="32"/><rect x="228" y="372" width="16" height="32"/></g>
+    <circle cx="388" cy="388" r="16" fill="#f1c40f"/>
+  </g>
+</svg>

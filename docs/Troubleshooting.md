@@ -18,6 +18,13 @@
 
 **Many sensors are unavailable** while the server is off: that's normal, they only read with the server on.
 
+**An entity I just enabled shows Unknown**: Home Assistant reloads the integration about 30 seconds after you enable
+an entity; it reads normally after that. That's how Home Assistant works, not a fault.
+
+**A value looks wrong**: first check it against the BMC's own web page (most values come straight from it, see
+[How the Numbers Work](How-the-Numbers-Work.md)), and whether Home Assistant is converting the unit (°F, for
+example).
+
 **A power command does nothing**
 - Operator or Administrator rights are needed; a User can only read.
 - Shut down (and the Power switch's off) asks the operating system: it needs ACPI power button handling (on Linux,

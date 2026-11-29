@@ -1,24 +1,36 @@
 # Tests
 
-Run everything from the repository root. Each test is a plain Python script, not a pytest suite: it prints what it
-checks and exits non-zero if anything failed. The Test workflow runs the first four:
+pytest, with a real Home Assistant in the test process (pytest-homeassistant-custom-component), against fake BMCs;
+plus Node's own test runner for the dashboard's helpers. Nothing touches the network. From the repository root, in a
+Python 3.14 environment:
 
 ```sh
-python3 tests/test_client.py
-python3 tests/test_pyghmi.py
-python3 tests/test_strings.py
-python3 tests/test_release.py
-python3 tests/test_home_assistant.py   # needs Home Assistant 2026.11 and its frontend; run before every release
+scripts/install.sh all     # requirements-ci.txt (ruff), requirements_test.txt, and Node if missing
+scripts/check.sh all       # ruff, pytest, node --test tests/frontend/*.test.mjs, building ipmi.zip
 ```
 
-| Script | What it checks |
-|---|---|
-| `test_client.py` | The BMC client against fake BMCs: reading an X570D4U-2L2T and a generic board, the event log, ASRock fan control (scale, steps, the 20 % floor), power and chassis commands, sensor limits, the power draw and asset tag, wrong logins and a BMC that disappears |
-| `test_pyghmi.py` | The BMC client with the real pyghmi (the version the manifest pins) against pyghmi's own test BMC, run in its own process on 127.0.0.1: logging in again right after a logout, as Home Assistant does after the config flow and on every reload |
-| `test_strings.py` | Every entity has a name and an icon, every option and form field a label, every error message text, and nothing unused; that no Markdown file loads a remote image and the dashboard's files hold no address on another site |
-| `test_release.py` | The release scripts in `scripts/`; that every workflow turns telemetry off; that every action, image and tool CI uses is pinned |
-| `test_home_assistant.py` | The whole integration in a real Home Assistant: the config flow, every platform's entities and states, commands, the event log entity, the Configure form's groups and dashboard settings, fan control, the energy sensor, the Home Lab dashboard's data, reauthentication, diagnostics |
-| `fake_bmc.py` | Not a test: the fake BMCs, behind a stand-in for pyghmi |
+Or just `pytest`, or `pytest tests/test_sensor.py`. `requirements_test.txt` says which Home Assistant the tests run on.
 
-CI has no Home Assistant (installing it needs packages built from source), so `test_home_assistant.py` runs by
-hand before each release. None of these prove it works with a real BMC: try changes on a real server too.
+| File | What it checks |
+|---|---|
+| `conftest.py` | Not a test: custom integrations on, pyghmi pointed at the fake BMCs, a set-up X570D4U-2L2T |
+| `fake_bmc.py` | Not a test: the fake BMCs (an X570D4U-2L2T on BMC 1.35.00, and a generic IPMI 2.0 board) |
+| `test_init.py` | Setup and unload (logging out), an unreachable BMC (retried), a refused login (reauthentication), a BMC that stops answering, the Configure form's groups |
+| `test_config_flow.py` | Adding a server and every error, the same server twice or at a new address, reauthentication, reconfigure (and refusing another server), the Configure form's errors |
+| `test_sensor.py` | The BMC's sensors with units and limits, health, power and energy, a powered-off server, another make (DCMI, a failed PSU, CFM) |
+| `test_binary_sensor.py` | Powered on, Problem, chassis intrusion and the state sensors |
+| `test_button.py` | Shut down, a refused power cycle with the BMC's reason, Clear event log |
+| `test_switch.py` | The power switch and the identify LED |
+| `test_select.py` | Next boot device, after a power cut, fan mode |
+| `test_number.py` | A fan header's duty control on the X570D4U's raw scale |
+| `test_event.py` | A new event log entry fires the Event log entity |
+| `test_entity.py` | Every entity class opts in to Home Assistant 2026.11's in-place entity ID change |
+| `test_diagnostics.py` | Diagnostics have the readings, and nothing in `TO_REDACT` survives |
+| `test_dashboard.py` | The Home Lab dashboard's model, hidden entities, its per-server settings, the websocket command |
+| `test_client.py` | The BMC client: reading both boards, the event log, ASRock fan control (scale, steps, the 20 % floor), power and chassis commands, limits, wrong logins, a BMC that disappears |
+| `test_pyghmi.py` | The client with the real pyghmi against pyghmi's own test BMC, in separate processes on 127.0.0.1: logging in again right after a logout |
+| `test_strings.py` | Every entity has a name and icon, every option and error has text, nothing unused, no URL in translations; the manifest; no remote images in the docs (except the README's two badges); the dashboard's files load nothing from other sites |
+| `test_release.py` | The release scripts (against a fake Gitea), the date version and tag pattern, the minimum Home Assistant everywhere, the workflows' rules, pinning, and no telemetry |
+| `frontend/ipmi-helpers.test.mjs` | The dashboard's formatting and status helpers |
+
+None of these prove it works with a real BMC: try changes on a real server too.

@@ -315,6 +315,11 @@ class EnergySensor(IpmiEntity, RestoreSensor):
         self._add_reading()
 
     @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Renamed in place (see IpmiBaseEntity): the restored total and the last reading stay with the entity."""
+        super().async_entity_id_changed(old_entity_id)
+
+    @callback
     def _handle_coordinator_update(self) -> None:
         """Add the energy since the previous update."""
         self._add_reading()

@@ -1,4 +1,8 @@
-# The Home Lab dashboard
+# Dashboards and Automations
+
+IPMI comes with its own dashboard, and its entities work in any card and automation. This page covers both.
+
+## The Home Lab dashboard
 
 IPMI adds a **Home Lab** dashboard to the sidebar: every server at a glance, a page per server with its controls,
 sensors and event log, and, when [TrueNAS Apps](https://github.com/soullink9/HA-Marketplace-TrueNAS-Apps) is set
@@ -6,7 +10,7 @@ up, your apps with their CPU, memory and network use, logs and updates.
 
 ![The Overview tab](images/dashboard-overview.png)
 
-## Who sees it, and how it's made
+### Who sees it, and how it's made
 
 - **Created for you.** The first time an administrator opens Home Assistant after IPMI is set up, the dashboard is
   added under **Settings → Dashboards** as *Home Lab*, in the sidebar. It is made once: if you delete it, it stays
@@ -23,14 +27,14 @@ up, your apps with their CPU, memory and network use, logs and updates.
 - **Nothing from the internet.** The cards are IPMI's own, served by your Home Assistant from the integration's
   folder. They load nothing from other sites and send nothing anywhere. See [Privacy](Privacy.md) for the app icons.
 
-## Overview
+### Overview
 
 The number of servers and how many are on, the average system temperature, total power draw and average fan speed
 (with how they changed over the last hour or since yesterday, once there is history). Then each server as a card or
 a table row, with its power menu and a link to its BMC's web page (*Console*); power and temperature history for
 all servers; the newest entries of every server's event log; and quick actions for a server you pick.
 
-## A server's tab
+### A server's tab
 
 ![A server's tab](images/dashboard-server.png)
 
@@ -47,7 +51,7 @@ all servers; the newest entries of every server's event log; and quick actions f
 
 Every button that turns a server off, resets it or power cycles it asks first.
 
-## Applications
+### Applications
 
 ![The Applications tab](images/dashboard-applications.png)
 
@@ -74,7 +78,7 @@ known one, such as `paperless-ngx` or `jellyfin-2`, goes with it (for names of t
 name counts); any other app is under **Other**. Only categories that have an app are listed. To have an app added to a category,
 [open an issue](https://github.com/soullink9/HA-Marketplace-IPMI/issues).
 
-## What IPMI can't read: the dashboard settings
+### What IPMI can't read: the dashboard settings
 
 A BMC knows the hardware, not the operating system, so some of what the dashboard shows can come from elsewhere. Set
 it per server under **Settings → Devices & services → IPMI → ⚙ Configure → Dashboard** (see [Settings](Settings.md)):
@@ -94,3 +98,61 @@ it per server under **Settings → Devices & services → IPMI → ⚙ Configure
 
 If something else already measures a server, such as a smart plug for its power or an agent on the operating
 system for its uptime, pick that entity here.
+
+## Automations
+
+The entity IDs below are for a server added as **X570D4U-2L2T (192.168.1.20)**; yours start with your server's
+device name. Each goes in **Settings → Automations & scenes → Create automation → ⋮ → Edit in YAML**.
+
+### Notify on a critical event in the event log
+
+The Event log entity fires for each new entry in the BMC's event log, with its severity as the event type.
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: event.x570d4u_2l2t_192_168_1_20_event_log
+conditions:
+  - condition: template
+    value_template: "{{ trigger.to_state.attributes.event_type in ['critical', 'failed'] }}"
+actions:
+  - action: notify.notify
+    data:
+      message: "{{ trigger.to_state.attributes.sensor }}: {{ trigger.to_state.attributes.event }}"
+```
+
+### Notify when a server has a problem
+
+Problem turns on when any of the BMC's sensors reports a health other than OK; its `problems` attribute lists
+which, and what each reports.
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.x570d4u_2l2t_192_168_1_20_problem
+    to: "on"
+    for: "00:02:00"
+actions:
+  - action: notify.notify
+    data:
+      message: "Server problem: {{ state_attr(trigger.entity_id, 'problems') | join(', ') }}"
+```
+
+### Shut a server down when the CPU runs hot
+
+Shut down asks the operating system to shut down cleanly (like a short press of the power button).
+
+```yaml
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.x570d4u_2l2t_192_168_1_20_cpu_temp
+    above: 90
+    for: "00:01:00"
+actions:
+  - action: button.press
+    target:
+      entity_id: button.x570d4u_2l2t_192_168_1_20_shut_down
+```
+
+Try it once by hand first: [Troubleshooting](Troubleshooting.md) explains what the operating system needs for
+Shut down to work.

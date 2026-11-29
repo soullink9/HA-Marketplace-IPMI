@@ -1,49 +1,89 @@
-# Code of Conduct
+# Contributor Covenant Code of Conduct
 
-This collection of Home Assistant integrations is a small hobby project, and everyone who opens an issue, asks a
-question, sends a pull request or helps another user should be able to do so without being made to feel unwelcome. This page says what that means here.
+## Our Pledge
 
-## What we expect
+We as members, contributors, and leaders pledge to make participation in our community a harassment-free experience for everyone, regardless of age, body size, visible or invisible disability, ethnicity, sex characteristics, gender identity and expression, level of experience, education, socio-economic status, nationality, personal appearance, race, caste, color, religion, or sexual identity and orientation.
 
-- Be kind and assume good intent. Most people asking for help have already tried a few things.
-- Stay on topic and be patient with questions, including beginner ones.
-- Give feedback on the work, not the person. "This breaks when the sensor is unavailable" is useful; "this is
-  garbage" isn't.
-- Respect that this is maintained in spare time. A slow reply isn't a no, and a no can be the right answer for
-  the project.
-- When you're wrong, say so and move on. That goes for the maintainer too.
+We pledge to act and interact in ways that contribute to an open, welcoming, diverse, inclusive, and healthy community.
 
-## What isn't acceptable
+## Our Standards
 
-- Insults, name-calling, or demeaning comments about anyone's identity, background, age, body, ability or
-  experience.
-- Harassment of any kind, including repeated unwanted contact or following someone across issues or other sites.
-- Sexual language or imagery, and violent threats or language.
-- Sharing anyone's private information (addresses, emails, health data, screenshots of their Home Assistant)
-  without their permission. Health data comes up naturally in a project like this; treat other people's numbers
-  as private.
-- Trolling, spam, or deliberately derailing a discussion.
+Examples of behavior that contributes to a positive environment for our community include:
 
-## Where this applies
+* Demonstrating empathy and kindness toward other people
+* Being respectful of differing opinions, viewpoints, and experiences
+* Giving and gracefully accepting constructive feedback
+* Accepting responsibility and apologizing to those affected by our mistakes, and learning from the experience
+* Focusing on what is best not just for us as individuals, but for the overall community
 
-In this repository: issues, pull requests, discussions, the docs and code review. It also applies when someone is
-representing the project elsewhere.
+Examples of unacceptable behavior include:
 
-## Reporting a problem
+* The use of sexualized language or imagery, and sexual attention or advances of any kind
+* Trolling, insulting or derogatory comments, and personal or political attacks
+* Public or private harassment
+* Publishing others' private information, such as a physical or email address, without their explicit permission
+* Other conduct which could reasonably be considered inappropriate in a professional setting
 
-If someone's behaviour is a problem, contact the maintainer, [@soullink9](https://github.com/soullink9). Include 
-links to what happened if you can. Reports are kept private, and the person who reported won't be named without 
-their permission.
+## Enforcement Responsibilities
 
-You can also use GitHub's own **Report content** option (the ⋯ menu on any comment), which goes to GitHub's staff.
+Community leaders are responsible for clarifying and enforcing our standards of acceptable behavior and will take appropriate and fair corrective action in response to any behavior that they deem inappropriate, threatening, offensive, or harmful.
 
-## What happens next
+Community leaders have the right and responsibility to remove, edit, or reject comments, commits, code, wiki edits, issues, and other contributions that are not aligned to this Code of Conduct, and will communicate reasons for moderation decisions when appropriate.
 
-The maintainer will look at every report and decide what's fair, which may be:
+## Scope
 
-1. **A private note** explaining what was out of line.
-2. **A warning**, with the comment edited, hidden or locked.
-3. **A temporary block** from the repository.
-4. **A permanent block** for serious or repeated behaviour.
+This Code of Conduct applies within all community spaces, and also applies when an individual is officially representing the community in public spaces.
+Examples of representing our community include using an official e-mail address, posting via an official social media account, or acting as an appointed representative at an online or offline event.
 
-Serious cases, such as threats or harassment, can go straight to a block.
+## Enforcement
+
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leaders responsible for enforcement by [opening an issue](https://github.com/soullink9/HA-Marketplace-IPMI/issues/new/choose) (for anything you'd rather not post publicly, ask there for a private way to send the details, without including them). GitHub's own **Report content** option (the ⋯ menu on any comment) reaches GitHub's staff.
+All complaints will be reviewed and investigated promptly and fairly.
+
+All community leaders are obligated to respect the privacy and security of the reporter of any incident.
+
+## Enforcement Guidelines
+
+Community leaders will follow these Community Impact Guidelines in determining the consequences for any action they deem in violation of this Code of Conduct:
+
+### 1. Correction
+
+**Community Impact**: Use of inappropriate language or other behavior deemed unprofessional or unwelcome in the community.
+
+**Consequence**: A private, written warning from community leaders, providing clarity around the nature of the violation and an explanation of why the behavior was inappropriate. A public apology may be requested.
+
+### 2. Warning
+
+**Community Impact**: A violation through a single incident or series of actions.
+
+**Consequence**: A warning with consequences for continued behavior. No interaction with the people involved, including unsolicited interaction with those enforcing the Code of Conduct, for a specified period of time. This includes avoiding interactions in community spaces as well as external channels like social media. Violating these terms may lead to a temporary or permanent ban.
+
+### 3. Temporary Ban
+
+**Community Impact**: A serious violation of community standards, including sustained inappropriate behavior.
+
+**Consequence**: A temporary ban from any sort of interaction or public communication with the community for a specified period of time. No public or private interaction with the people involved, including unsolicited interaction with those enforcing the Code of Conduct, is allowed during this period. Violating these terms may lead to a permanent ban.
+
+### 4. Permanent Ban
+
+**Community Impact**: Demonstrating a pattern of violation of community standards, including sustained inappropriate behavior, harassment of an individual, or aggression toward or disparagement of classes of individuals.
+
+**Consequence**: A permanent ban from any sort of public interaction within the community.
+
+## Attribution
+
+This Code of Conduct is adapted from the [Contributor Covenant][homepage], version 2.1, available at
+[https://www.contributor-covenant.org/version/2/1/code_of_conduct.html][v2.1].
+
+Community Impact Guidelines were inspired by
+[Mozilla's code of conduct enforcement ladder][Mozilla CoC].
+
+For answers to common questions about this code of conduct, see the FAQ at
+[https://www.contributor-covenant.org/faq][FAQ]. Translations are available at
+[https://www.contributor-covenant.org/translations][translations].
+
+[homepage]: https://www.contributor-covenant.org
+[v2.1]: https://www.contributor-covenant.org/version/2/1/code_of_conduct.html
+[Mozilla CoC]: https://github.com/mozilla/diversity
+[FAQ]: https://www.contributor-covenant.org/faq
+[translations]: https://www.contributor-covenant.org/translations

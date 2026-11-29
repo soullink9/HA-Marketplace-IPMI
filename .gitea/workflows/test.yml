@@ -1,10 +1,10 @@
-# Runs every check on each push and pull request, on your own Gitea runner: lint, the tests, and building the
-# release zip.
+# Runs every check on each push and pull request, on your own Gitea runner: lint, the tests, the frontend tests and
+# building the release zip (scripts/install.sh and scripts/check.sh, the same scripts GitHub's CI runs).
 #
 # It uses no actions: actions/checkout, setup-python and the like are downloaded from GitHub, so a GitHub outage
-# would stop every run. Instead each job runs in a plain image from Docker Hub that already has what it needs,
-# and gets the code from Gitea with git. (Home Assistant's hassfest and the Marketplace's own checks come from
-# GitHub, so they stay in .github/workflows/ and run on the GitHub copy.)
+# would stop every run. Instead each job runs in a plain image from Docker Hub, pinned by digest, and gets the code
+# from Gitea with git. (Home Assistant's hassfest and the Marketplace's own checks come from GitHub, so they stay in
+# .github/workflows/ and run on the GitHub copy.)
 #
 # Gitea only reads .gitea/workflows when it exists, so GitHub's workflows in .github/ never run here.
 name: Test
@@ -15,20 +15,30 @@ on:
   pull_request:
 
 env:
-  # No telemetry and no update checks from any tool a job runs: gh's usage telemetry and its update checks, pip's
-  # check for a newer pip, and DO_NOT_TRACK for any other tool that honours it. Checked by test_release.py.
+  # No telemetry from any tool a job runs (gh's opt-out, and DO_NOT_TRACK for the rest). Checked by test_release.py.
   GH_TELEMETRY: "false"
+  DO_NOT_TRACK: "1"
+  # ...and no update checks: gh's for itself and its extensions, pip's for a newer pip
   GH_NO_UPDATE_NOTIFIER: "1"
   GH_NO_EXTENSION_UPDATE_NOTIFIER: "1"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
-  DO_NOT_TRACK: "1"
   # Gitea's address as the job containers can reach it, if that isn't its public address (ROOT_URL): for a runner
   # next to Gitea, e.g. http://gitea-server:3000. Set it once as an Actions variable on your user or organisation.
   GITEA_INTERNAL_URL: ${{ vars.GITEA_INTERNAL_URL }}
 
+# Gitea's runner uses sh inside containers unless told otherwise; the steps and scripts are written for bash.
+defaults:
+  run:
+    shell: bash
+
+# Read-only. Gitea versions without workflow permissions ignore this key: there, set the repository's default
+# Actions token to read-only (Settings → Actions), so this workflow can't write either way.
+permissions:
+  contents: read
+
 jobs:
   tests:
-    # IPMI needs Home Assistant 2026.11 or newer, which runs on Python 3.14, so that's what the tests use
+    # IPMI needs Home Assistant 2026.11 or newer, which runs on Python 3.14, so that's what the checks use
     runs-on: ubuntu-latest
     container:
       image: python:3.14-trixie@sha256:40bc16b613d4d54b03d301542b3123b855b167a66436bfdc91004e46d3a64043
@@ -46,18 +56,8 @@ jobs:
           git checkout -q FETCH_HEAD
           git log -1 --format='Testing %h %s'
 
-      - name: Install what the checks need (from PyPI)
-        run: 'python -m pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements-ci.txt'
+      - name: Install what the checks need (PyPI, and Node from Debian)
+        run: scripts/install.sh all
 
-      - name: Lint and format (ruff)
-        run: ruff check && ruff format --check
-
-      - name: Tests
-        run: |
-          python3 tests/test_client.py &&
-            python3 tests/test_pyghmi.py &&
-            python3 tests/test_strings.py &&
-            python3 tests/test_release.py
-
-      - name: Build ipmi.zip, and check it installs as custom_components/ipmi/
-        run: python3 scripts/build_package.py
+      - name: Lint, tests, frontend tests, and build ipmi.zip
+        run: scripts/check.sh all

@@ -1,11 +1,12 @@
 # Publishes a release on Gitea: ipmi.zip, with notes from that version's section of CHANGELOG.md.
 #
 # Two ways to start it:
-#   - Actions tab → Release → Run workflow, and enter the version (1.2.1). This also creates the tag (v1.2.1) on
-#     the commit it releases.
-#   - Push a version tag:  git tag v1.2.1 && git push origin v1.2.1
-# It refuses to publish unless every version in the project and CHANGELOG.md agree with it and every check passes,
-# so a release always matches the code in it. A version with a suffix (-beta) is a pre-release.
+#   - Push a version tag (with main):  git push origin main v2026.11.29
+#   - Actions tab → Release → Run workflow, and enter the version (2026.11.29). This also creates the tag
+#     (v2026.11.29) on the commit it releases.
+# Versions are dates, YYYY.M.D without leading zeros, plus a fourth number for a second release on the same day
+# (2026.11.29.2). It refuses to publish unless the tag, manifest.json and CHANGELOG.md agree and every check passes,
+# so a release always matches the code in it.
 #
 # With Gitea push-mirroring to GitHub, the new tag reaches GitHub at the mirror's next push, and GitHub's own release
 # workflow (.github/workflows/release.yml) then publishes the same release there, built from the same tag: that's the
@@ -21,25 +22,36 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to release, without the v (for example 1.2.1)"
+        description: "Version to release, without the v (for example 2026.11.29)"
         required: true
 
 env:
-  # No telemetry and no update checks from any tool a job runs: gh's usage telemetry and its update checks, pip's
-  # check for a newer pip, and DO_NOT_TRACK for any other tool that honours it. Checked by test_release.py.
+  # No telemetry from any tool a job runs (gh's opt-out, and DO_NOT_TRACK for the rest). Checked by test_release.py.
   GH_TELEMETRY: "false"
+  DO_NOT_TRACK: "1"
+  # ...and no update checks: gh's for itself and its extensions, pip's for a newer pip
   GH_NO_UPDATE_NOTIFIER: "1"
   GH_NO_EXTENSION_UPDATE_NOTIFIER: "1"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
-  DO_NOT_TRACK: "1"
   PUBLIC_REPOSITORY: soullink9/HA-Marketplace-IPMI
   # Gitea's address as the job containers can reach it, if that isn't its public address (ROOT_URL): for a runner
   # next to Gitea, e.g. http://gitea-server:3000. Set it once as an Actions variable on your user or organisation.
   GITEA_INTERNAL_URL: ${{ vars.GITEA_INTERNAL_URL }}
 
+# Gitea's runner uses sh inside containers unless told otherwise; the steps and scripts are written for bash.
+defaults:
+  run:
+    shell: bash
+
+# Read-only, except the job that publishes. Gitea versions without workflow permissions ignore this key: there,
+# set the repository's default Actions token to read-only and give the release job a RELEASE_TOKEN secret that can
+# only create releases.
+permissions:
+  contents: read
+
 jobs:
   tests:
-    # IPMI needs Home Assistant 2026.11 or newer, which runs on Python 3.14, so that's what the tests use
+    # IPMI needs Home Assistant 2026.11 or newer, which runs on Python 3.14, so that's what the checks use
     runs-on: ubuntu-latest
     container:
       image: python:3.14-trixie@sha256:40bc16b613d4d54b03d301542b3123b855b167a66436bfdc91004e46d3a64043
@@ -57,25 +69,17 @@ jobs:
           git checkout -q FETCH_HEAD
           git log -1 --format='Testing %h %s'
 
-      - name: Install what the checks need (from PyPI)
-        run: 'python -m pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements-ci.txt'
+      - name: Install what the checks need (PyPI, and Node from Debian)
+        run: scripts/install.sh all
 
-      - name: Lint and format (ruff)
-        run: ruff check && ruff format --check
-
-      - name: Tests
-        run: |
-          python3 tests/test_client.py &&
-            python3 tests/test_pyghmi.py &&
-            python3 tests/test_strings.py &&
-            python3 tests/test_release.py
-
-      - name: Build ipmi.zip, and check it installs as custom_components/ipmi/
-        run: python3 scripts/build_package.py
+      - name: Lint, tests, frontend tests, and build ipmi.zip
+        run: scripts/check.sh all
 
   release:
     needs: tests
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # to create the release and upload its zip
     container:
       image: python:3.14-trixie@sha256:40bc16b613d4d54b03d301542b3123b855b167a66436bfdc91004e46d3a64043
     steps:
@@ -97,18 +101,15 @@ jobs:
         env:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
             tag="$GITHUB_REF_NAME"
           else
             tag="v${INPUT_VERSION#[vV]}"  # (a "v" typed by mistake is fine)
           fi
-          # Only a plain version tag goes any further (it ends up in outputs, file names and the Gitea API).
-          case "$tag" in
-            *[!0-9A-Za-z.-]*) ok=no ;; # a newline, space, slash or anything else that isn't in a version
-            *) printf '%s' "$tag" | grep -Eqx '[vV][0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?' && ok=yes || ok=no ;;
-          esac
-          if [ "$ok" != yes ]; then
-            echo "::error::Not a version tag (v1.2.3, or v1.3.0-beta)" >&2
+          # Only a date version tag goes any further (it ends up in outputs, file names and the Gitea API).
+          # The same pattern as scripts/release_notes.py's VERSION_TAG; test_release.py checks they agree.
+          if [[ ! "$tag" =~ ^[vV][0-9]{4}\.(1[0-2]|[1-9])\.(3[01]|[12][0-9]|[1-9])(\.([2-9]|[1-9][0-9]+))?$ ]]; then
+            echo "::error::Not a version tag (v2026.11.29, or v2026.11.29.2 for a second release that day)" >&2
             exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
@@ -130,5 +131,4 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
           COMMIT: ${{ steps.version.outputs.commit }}
           TITLE: ${{ steps.notes.outputs.title }}
-          PRERELEASE: ${{ steps.notes.outputs.prerelease }}
-        run: python3 scripts/publish_gitea_release.py "$TAG" "$COMMIT" "$TITLE" notes.md "$PRERELEASE" dist/*
+        run: python3 scripts/publish_gitea_release.py "$TAG" "$COMMIT" "$TITLE" notes.md dist/*

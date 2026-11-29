@@ -19,17 +19,21 @@ on:
     tags: ["v*.*.*", "V*.*.*"]
   workflow_dispatch:
 
-# Nothing by default; each job asks for only what it needs, and only the release job can write.
-# No telemetry and no update checks from any tool a job runs: GitHub CLI (gh) sends usage telemetry and checks for
-# updates of itself and its extensions unless told not to, pip asks PyPI whether a newer pip exists, and DO_NOT_TRACK
-# is the common opt-out other tools honour. tests/test_release.py checks every workflow sets all of them.
 env:
+  # No telemetry from any tool a job runs (gh's opt-out, and DO_NOT_TRACK for the rest). Checked by test_release.py.
   GH_TELEMETRY: "false"
+  DO_NOT_TRACK: "1"
+  # ...and no update checks: gh's for itself and its extensions, pip's for a newer pip
   GH_NO_UPDATE_NOTIFIER: "1"
   GH_NO_EXTENSION_UPDATE_NOTIFIER: "1"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
-  DO_NOT_TRACK: "1"
 
+# Every step is bash (the same as on Gitea, where the runner would otherwise use sh).
+defaults:
+  run:
+    shell: bash
+
+# Nothing by default; each job asks for only what it needs, and only the release job can write.
 permissions: {}
 
 # One run at a time: a mirror push that moves main and brings a tag starts this twice, and the second run then
@@ -89,37 +93,23 @@ jobs:
         run: python3 scripts/release_notes.py "$TAG" "$GITHUB_REPOSITORY" notes.md >> "$GITHUB_OUTPUT"
 
       - name: Install what the checks need
-        run: 'python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt'
-
-      - name: Lint and format (ruff)
-        run: ruff check && ruff format --check
-
-      - name: Run every test
-        run: |
-          python3 tests/test_client.py
-          python3 tests/test_pyghmi.py
-          python3 tests/test_strings.py
-          python3 tests/test_release.py
+        run: scripts/install.sh all
 
       # The asset keeps the same name in every release: .../releases/latest/download/ipmi.zip relies on it.
-      - name: Build ipmi.zip, and check it installs as custom_components/ipmi/
-        run: python3 scripts/build_package.py
+      - name: Lint, tests, frontend tests, and build ipmi.zip
+        run: scripts/check.sh all
 
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ matrix.tag }}
           TITLE: ${{ steps.notes.outputs.title }}
-          PRERELEASE: ${{ steps.notes.outputs.prerelease }}
           LATEST: ${{ matrix.latest }}
         run: |
           # A draft on this tag is what GitHub leaves when a tag goes missing from Gitea for a while: replace it.
-          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = "true" ]; then
+          if [[ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" == "true" ]]; then
             gh release delete "$TAG" --yes
           fi
-          # "Latest" only for the newest version without a suffix, so publishing an older version after a newer one
-          # doesn't make it the one .../releases/latest/download/ hands out.
-          flags=(--latest="$LATEST")
-          if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); fi
-          # --verify-tag: publish on the tag Gitea sent, and never create one
-          gh release create "$TAG" dist/* --verify-tag --title "$TITLE" --notes-file notes.md "${flags[@]}"
+          # "Latest" only for the newest version, so publishing an older version after a newer one doesn't make it
+          # the one .../releases/latest/download/ hands out. --verify-tag: publish on the tag Gitea sent, never make one.
+          gh release create "$TAG" dist/* --verify-tag --title "$TITLE" --notes-file notes.md --latest="$LATEST"
