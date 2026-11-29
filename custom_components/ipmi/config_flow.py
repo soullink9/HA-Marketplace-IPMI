@@ -40,6 +40,7 @@ from .const import (
     CONF_SCAN_INTERVAL,
     CONF_SHOW_ON_DASHBOARD,
     CONF_UPTIME_ENTITY,
+    CONF_WEB_URL,
     DEFAULT_GROUPS,
     DEFAULT_PORT,
     DEFAULT_SCAN_INTERVAL,
@@ -94,6 +95,7 @@ OPTIONS_SCHEMA = probatio.Schema(
                         NumberSelectorConfig(min=1, max=99, step=1, mode=NumberSelectorMode.BOX)
                     ),
                     probatio.Optional(CONF_BMC_URL): TextSelector(TextSelectorConfig(type=TextSelectorType.URL)),
+                    probatio.Optional(CONF_WEB_URL): TextSelector(TextSelectorConfig(type=TextSelectorType.URL)),
                     probatio.Optional(CONF_POWER_ENTITY): EntitySelector(
                         EntitySelectorConfig(domain="sensor", device_class="power")
                     ),
@@ -223,11 +225,11 @@ class IpmiOptionsFlow(OptionsFlowWithReload):
             if CONF_ORDER in dashboard:
                 dashboard[CONF_ORDER] = int(dashboard[CONF_ORDER])
             picture = dashboard.get(CONF_PICTURE)
-            bmc_url = dashboard.get(CONF_BMC_URL, "").strip()
+            urls = [dashboard.get(key, "").strip() for key in (CONF_BMC_URL, CONF_WEB_URL)]
             # Only a picture Home Assistant serves itself (e.g. /local/...): nothing is loaded from other sites
             if picture and (not picture.startswith("/") or picture.startswith("//")):
                 errors["base"] = "picture_not_local"
-            elif bmc_url and not web_address(bmc_url):
+            elif any(url and not web_address(url) for url in urls):
                 errors["base"] = "bad_url"
             else:
                 return self.async_create_entry(data=user_input)

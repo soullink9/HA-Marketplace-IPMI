@@ -292,6 +292,10 @@ async def test_dashboard(hass, entry):
     )
     check(result["errors"] == {"base": "bad_url"}, "a BMC web page that isn't a web address is refused")
     result = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {**options, "dashboard": {"web_url": "javascript:alert(1)"}}
+    )
+    check(result["errors"] == {"base": "bad_url"}, "a Web UI address that isn't a web page is refused")
+    result = await hass.config_entries.options.async_configure(
         flow["flow_id"],
         {
             **options,
@@ -303,6 +307,7 @@ async def test_dashboard(hass, entry):
                 "picture": "/local/server.png",
                 "order": 2.0,
                 "bmc_url": "https://ipmi-srv-01.lan",
+                "web_url": " https://truenas-01.lan:444 ",
             },
         },
     )
@@ -315,6 +320,7 @@ async def test_dashboard(hass, entry):
     check(server["location"] == "Rack A, U12" and server["picture"] == "/local/server.png", "location and picture")
     check(server["asset_tag"] == "LAB-SRV-01", "the board's asset tag when none is set")
     check(server["order"] == 2 and server["bmc_url"] == "https://ipmi-srv-01.lan", "position and BMC web page")
+    check(server["web_url"] == "https://truenas-01.lan:444", f"the server's own web UI ({server['web_url']})")
     device = dr.async_get(hass).async_get(server["device_id"])
     check(device.configuration_url == "https://ipmi-srv-01.lan", "the device page links to the BMC web page set")
 

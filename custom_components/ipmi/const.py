@@ -26,6 +26,7 @@ CONF_LOCATION = "location"  # default: the device's area
 CONF_ASSET_TAG = "asset_tag"  # default: the board's FRU asset tag
 CONF_ORDER = "order"  # default: after the numbered servers, by name
 CONF_BMC_URL = "bmc_url"  # default: https://<BMC address>; also the device page's link
+CONF_WEB_URL = "web_url"  # the operating system's own web interface (e.g. TrueNAS); no button without one
 CONF_PICTURE = "picture"  # default: IPMI's server drawing; a path on Home Assistant, e.g. /local/server-01.png
 
 # The groups of entities the Configure form lets the user show or hide. Powered on, Problem and Health are always

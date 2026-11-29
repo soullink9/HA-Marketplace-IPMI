@@ -80,6 +80,7 @@ it per server under **Settings → Devices & services → IPMI → ⚙ Configure
 | Show on the Home Lab dashboard | Leaving a server off the dashboard | Shown |
 | Position | The order of the servers (cards, table rows and tabs): 1 first, then 2... | After the numbered ones, by name |
 | BMC web page | Where Console and Open KVM go (and the device page's link), e.g. `https://ipmi-srv-01.lan` | `https://` and the BMC's address |
+| Web UI | A Web UI button next to Console (cards, table and the server's tab) for the server's own web interface, e.g. TrueNAS | No button |
 | Power draw | The power figures and graphs | IPMI's Power consumption |
 | Energy | Today's energy | IPMI's Energy |
 | Uptime | Uptime (a duration, or a timestamp of the last boot) | Not shown (the BMC can't tell) |

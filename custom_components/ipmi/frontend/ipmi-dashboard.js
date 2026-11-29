@@ -802,7 +802,7 @@ class IpmiOverviewCard extends IpmiCard {
       .device .facts ha-icon { --mdc-icon-size: 20px; }
       .device .facts .v { font-weight: 600; }
       .device .facts .l { color: var(--ipmi-muted); font-size: .8rem; text-align: right; }
-      .device .buttons { display: flex; gap: 8px; margin-top: auto; }
+      .device .buttons { display: flex; gap: 8px; margin-top: auto; flex-wrap: wrap; }
       .device .buttons > * { flex: 1; } .device .buttons .btn { width: 100%; }`;
   }
 
@@ -824,7 +824,8 @@ class IpmiOverviewCard extends IpmiCard {
           <ha-icon icon="mdi:clock-outline" class="muted"></ha-icon><span class="v">${esc(duration(uptimeSeconds(hass, s)))}</span><span class="l">Uptime</span>
         </div>
         <div class="buttons">${this.powerMenu(s, `power-${s.entry_id}`)}
-          <button class="btn" data-action="open" data-url="${esc(s.bmc_url || "")}" ${s.bmc_url ? "" : "disabled"}><ha-icon icon="mdi:monitor"></ha-icon>Console</button></div>
+          <button class="btn" data-action="open" data-url="${esc(s.bmc_url || "")}" ${s.bmc_url ? "" : "disabled"}><ha-icon icon="mdi:monitor"></ha-icon>Console</button>
+          ${s.web_url ? `<button class="btn" data-action="open" data-url="${esc(s.web_url)}" title="${esc(s.web_url)}"><ha-icon icon="mdi:web"></ha-icon>Web UI</button>` : ""}</div>
       </div>`;
     }).join("")}</div>`;
   }
@@ -840,7 +841,8 @@ class IpmiOverviewCard extends IpmiCard {
           <td>${esc(shown(hass, s.entities.system_temp))}</td><td>${fan === null ? "—" : `${number(hass, fan, 0)} RPM`}</td>
           <td>${esc(shown(hass, s.entities.power_draw))}</td><td>${esc(s.ip_address || "—")}</td><td>${esc(duration(uptimeSeconds(hass, s)))}</td>
           <td><div class="row">${this.powerMenu(s, `tpower-${s.entry_id}`, true)}
-            <button class="btn small" data-action="open" data-url="${esc(s.bmc_url || "")}" ${s.bmc_url ? "" : "disabled"}><ha-icon icon="mdi:monitor"></ha-icon></button></div></td></tr>`;
+            <button class="btn small" data-action="open" data-url="${esc(s.bmc_url || "")}" ${s.bmc_url ? "" : "disabled"}><ha-icon icon="mdi:monitor"></ha-icon></button>
+            ${s.web_url ? `<button class="btn small" data-action="open" data-url="${esc(s.web_url)}" title="Web UI: ${esc(s.web_url)}" aria-label="Web UI"><ha-icon icon="mdi:web"></ha-icon></button>` : ""}</div></td></tr>`;
       }).join("")}</tbody></table></div>`;
   }
 
@@ -939,6 +941,7 @@ class IpmiServerCard extends IpmiCard {
         ${action("power_on", "Power On", "mdi:power", "success")}${action("power_off", "Power Off", "mdi:power", "error")}
         ${action("power_cycle", "Power Cycle", "mdi:sync", "info")}${action("shutdown", "Graceful Shutdown", "mdi:power-settings", "")}
         <button class="action" data-action="open" data-url="${esc(s.bmc_url || "")}" ${s.bmc_url ? "" : "disabled"}><ha-icon class="accent" icon="mdi:monitor"></ha-icon><span>Open KVM</span></button>
+        ${s.web_url ? `<button class="action" data-action="open" data-url="${esc(s.web_url)}" title="${esc(s.web_url)}"><ha-icon class="accent" icon="mdi:web"></ha-icon><span>Web UI</span></button>` : ""}
       </div></div>`;
     const tabs = ["overview", "hardware", "sensors", "events", "settings"];
     const names = { overview: "Overview", hardware: "Hardware", sensors: "Sensors", events: "Event Log", settings: "Settings" };
@@ -982,6 +985,7 @@ class IpmiServerCard extends IpmiCard {
       <div class="grid" style="align-content:start">${this.deviceInfo(hass, s)}
         <ha-card><h3 style="margin-bottom:12px">Quick Links</h3><div class="actions">
           <button class="btn" data-action="open" data-url="${esc(s.bmc_url || "")}" ${s.bmc_url ? "" : "disabled"}><ha-icon icon="mdi:console"></ha-icon>IPMI Web UI<ha-icon icon="mdi:open-in-new"></ha-icon></button>
+          ${s.web_url ? `<button class="btn" data-action="open" data-url="${esc(s.web_url)}"><ha-icon icon="mdi:web"></ha-icon>Web UI<ha-icon icon="mdi:open-in-new"></ha-icon></button>` : ""}
           <button class="btn" data-action="go" data-path="/config/devices/device/${esc(s.device_id)}"><ha-icon icon="mdi:file-document-outline"></ha-icon>Device page</button>
           <button class="btn" data-action="go" data-path="${esc(s.settings_url)}"><ha-icon icon="mdi:cog-outline"></ha-icon>Configure</button></div></ha-card></div>
     </div>`;

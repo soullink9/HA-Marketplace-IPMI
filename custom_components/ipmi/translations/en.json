@@ -70,6 +70,7 @@
               "show_on_dashboard": "Show on the Home Lab dashboard",
               "order": "Position",
               "bmc_url": "BMC web page",
+              "web_url": "Web UI",
               "power_entity": "Power draw",
               "energy_entity": "Energy",
               "uptime_entity": "Uptime",
@@ -79,6 +80,7 @@
             },
             "data_description": {
               "show_on_dashboard": "Turn off to leave this server off the dashboard.",
+              "web_url": "The server's own web interface, e.g. TrueNAS at https://truenas-01.lan. The dashboard shows a Web UI button next to Console when this is set.",
               "order": "Where this server comes on the dashboard: 1 first, then 2 and so on. Servers without a position come after, by name.",
               "bmc_url": "The address the Console and Open KVM buttons (and the device page's link) open, e.g. https://ipmi-srv-01.lan. Without one, https:// and the BMC's address.",
               "power_entity": "A power sensor (W) to show instead of IPMI's Power consumption, e.g. a smart plug's. Needed if the BMC reports no power.",

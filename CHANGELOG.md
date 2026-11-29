@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.5 (2026-11-29)
+
+- **A Web UI button per server.** Configure → Dashboard → Web UI takes the address of the server's own web interface
+  (TrueNAS, Proxmox, Unraid...). With one set, the dashboard shows a Web UI button next to Console on the Overview's
+  cards and table rows, and on the server's tab (beside Open KVM, and under Quick Links). Without one, there's no
+  button.
+
 ## 0.2.4 (2026-11-29)
 
 - **The Applications tab shows 12 apps at a time.** With more, the rest scroll inside the Applications box (cards or
