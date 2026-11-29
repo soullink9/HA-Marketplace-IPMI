@@ -68,6 +68,8 @@
             "description": "What the Home Lab dashboard shows for this server. Leave a field empty to use what IPMI reads itself.",
             "data": {
               "show_on_dashboard": "Show on the Home Lab dashboard",
+              "order": "Position",
+              "bmc_url": "BMC web page",
               "power_entity": "Power draw",
               "energy_entity": "Energy",
               "uptime_entity": "Uptime",
@@ -77,6 +79,8 @@
             },
             "data_description": {
               "show_on_dashboard": "Turn off to leave this server off the dashboard.",
+              "order": "Where this server comes on the dashboard: 1 first, then 2 and so on. Servers without a position come after, by name.",
+              "bmc_url": "The address the Console and Open KVM buttons (and the device page's link) open, e.g. https://ipmi-srv-01.lan. Without one, https:// and the BMC's address.",
               "power_entity": "A power sensor (W) to show instead of IPMI's Power consumption, e.g. a smart plug's. Needed if the BMC reports no power.",
               "energy_entity": "An energy sensor (kWh) for \"Today\" instead of IPMI's Energy sensor.",
               "uptime_entity": "A sensor with the operating system's uptime or boot time. The BMC can't tell, so without one the dashboard shows no uptime.",
@@ -89,6 +93,7 @@
       }
     },
     "error": {
+      "bad_url": "Enter a web address starting with http:// or https://.",
       "picture_not_local": "The picture must be a path on Home Assistant, starting with / (e.g. /local/server-01.png): the dashboard loads nothing from other sites."
     }
   },

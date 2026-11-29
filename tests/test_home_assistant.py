@@ -25,7 +25,7 @@ import fake_bmc  # noqa: E402,I001  (registers the pyghmi stand-in first)
 from homeassistant import auth, bootstrap, config_entries, loader  # noqa: E402
 from homeassistant.core import HomeAssistant  # noqa: E402
 from homeassistant.data_entry_flow import FlowResultType  # noqa: E402
-from homeassistant.helpers import entity_registry as er  # noqa: E402
+from homeassistant.helpers import device_registry as dr, entity_registry as er  # noqa: E402
 from homeassistant.setup import async_setup_component  # noqa: E402
 
 DOMAIN = "ipmi"
@@ -288,6 +288,10 @@ async def test_dashboard(hass, entry):
     )
     check(result["errors"] == {"base": "picture_not_local"}, "a picture from another site is refused")
     result = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {**options, "dashboard": {"bmc_url": "ipmi-srv-01"}}
+    )
+    check(result["errors"] == {"base": "bad_url"}, "a BMC web page that isn't a web address is refused")
+    result = await hass.config_entries.options.async_configure(
         flow["flow_id"],
         {
             **options,
@@ -297,6 +301,8 @@ async def test_dashboard(hass, entry):
                 "location": "Rack A, U12",
                 "asset_tag": "",
                 "picture": "/local/server.png",
+                "order": 2.0,
+                "bmc_url": "https://ipmi-srv-01.lan",
             },
         },
     )
@@ -308,6 +314,9 @@ async def test_dashboard(hass, entry):
     check(server["entities"]["power_draw"] == f"sensor.{PREFIX}_cpu_temp", "a chosen power entity is used")
     check(server["location"] == "Rack A, U12" and server["picture"] == "/local/server.png", "location and picture")
     check(server["asset_tag"] == "LAB-SRV-01", "the board's asset tag when none is set")
+    check(server["order"] == 2 and server["bmc_url"] == "https://ipmi-srv-01.lan", "position and BMC web page")
+    device = dr.async_get(hass).async_get(server["device_id"])
+    check(device.configuration_url == "https://ipmi-srv-01.lan", "the device page links to the BMC web page set")
 
     flow = await hass.config_entries.options.async_init(entry.entry_id)
     await hass.config_entries.options.async_configure(flow["flow_id"], {**options, "dashboard": {"show_on_dashboard": False}})  # fmt: skip

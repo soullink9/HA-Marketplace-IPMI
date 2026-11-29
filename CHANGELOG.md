@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.3 (2026-11-29)
+
+- **Server order.** Configure → Dashboard → Position puts the servers in the order you want (1 first, then 2...) on
+  the Overview's cards and table and in the tabs; servers without a position come after, by name.
+- **Your own BMC web address.** Configure → Dashboard → BMC web page sets where Console and Open KVM go, and the
+  device page's link (by default `https://` and the BMC's address).
+- **Your own TrueNAS web address.** The Applications tab has a TrueNAS button that opens TrueNAS's web interface, and
+  a link button next to it to set the address (by default `https://` and the address TrueNAS Apps connects to).
+- **Applications as a list.** A Cards/List switch on the Applications tab; the list has one row per app with its
+  status, category, CPU, RAM, network, Start/Stop, Logs and the ⋮ menu. Your browser remembers the choice, and the
+  Overview's Cards/Table choice too.
+
 ## 0.2.2 (2026-11-28)
 
 - **App categories on the Applications tab**, as in the concept: a Categories list on the left (Media, Games,

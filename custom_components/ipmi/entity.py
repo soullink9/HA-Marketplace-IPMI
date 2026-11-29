@@ -18,6 +18,7 @@ Assistant, so they don't linger as unavailable.
 
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import urlsplit
 
 from homeassistant.const import CONF_HOST
 from homeassistant.core import callback
@@ -30,6 +31,8 @@ from homeassistant.util import slugify
 
 from .client import Reading
 from .const import (
+    CONF_BMC_URL,
+    CONF_DASHBOARD,
     CONF_GROUPS,
     DEFAULT_GROUPS,
     DOMAIN,
@@ -48,17 +51,31 @@ def server_id(coordinator: IpmiCoordinator) -> str:
     return entry.unique_id or entry.entry_id
 
 
+def web_address(url: str) -> bool:
+    """Whether `url` is a web page address (http or https, with a host)."""
+    parts = urlsplit(url)
+    return parts.scheme in ("http", "https") and bool(parts.hostname)
+
+
+def bmc_url(entry: IpmiConfigEntry) -> str:
+    """The BMC's web page: the address set in Configure, or https:// and the BMC's address."""
+    custom = entry.options.get(CONF_DASHBOARD, {}).get(CONF_BMC_URL)
+    if custom:
+        return custom.strip()
+    host = entry.data[CONF_HOST]
+    return f"https://{host}" if ":" not in host else f"https://[{host}]"
+
+
 def device_info(coordinator: IpmiCoordinator) -> DeviceInfo:
     """The server as a device: its board, serial number, BMC firmware, and a link to the BMC's web page.
 
     (The BIOS version is a sensor of its own: Home Assistant's device page has one firmware field, the BMC's.)
     """
     info = coordinator.client.info
-    host = coordinator.config_entry.data[CONF_HOST]
     device = DeviceInfo(
         identifiers={(DOMAIN, server_id(coordinator))},
         name=coordinator.config_entry.title,
-        configuration_url=f"https://{host}" if ":" not in host else f"https://[{host}]",
+        configuration_url=bmc_url(coordinator.config_entry),
     )
     if info is not None:
         device["manufacturer"] = info.manufacturer

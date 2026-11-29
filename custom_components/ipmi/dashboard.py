@@ -35,6 +35,7 @@ from .const import (
     CONF_DASHBOARD,
     CONF_ENERGY_ENTITY,
     CONF_LOCATION,
+    CONF_ORDER,
     CONF_PICTURE,
     CONF_POWER_ENTITY,
     CONF_SHOW_ON_DASHBOARD,
@@ -47,7 +48,7 @@ from .const import (
     GROUP_TEMPERATURES,
     GROUP_VOLTAGES,
 )
-from .entity import reading_group, server_id
+from .entity import bmc_url, reading_group, server_id, web_address
 
 URL_BASE = "/ipmi_dashboard"
 FRONTEND = Path(__file__).parent / "frontend"
@@ -113,6 +114,7 @@ async def async_setup_dashboard(hass: HomeAssistant) -> None:
     hass.data[DATA_STORE] = (store, await store.async_load() or {})
     websocket_api.async_register_command(hass, ws_dashboard)
     websocket_api.async_register_command(hass, ws_dashboard_created)
+    websocket_api.async_register_command(hass, ws_truenas_url)
 
 
 @websocket_api.require_admin
@@ -136,6 +138,25 @@ async def ws_dashboard_created(
     connection.send_result(msg["id"], {"created": True})
 
 
+@websocket_api.require_admin
+@websocket_api.websocket_command({"type": "ipmi/dashboard/truenas_url", "entry_id": str, "url": str})
+@websocket_api.async_response
+async def ws_truenas_url(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Set the address the Applications tab opens TrueNAS's web UI at (empty: TrueNAS Apps' address)."""
+    url = msg["url"].strip()
+    if url and not web_address(url):
+        connection.send_error(msg["id"], "invalid_format", "Enter a web address starting with http:// or https://")
+        return
+    store, state = hass.data[DATA_STORE]
+    urls = state.setdefault("truenas_urls", {})
+    if url:
+        urls[msg["entry_id"]] = url
+    else:
+        urls.pop(msg["entry_id"], None)
+    await store.async_save(state)
+    connection.send_result(msg["id"], {"url": url or None})
+
+
 @callback
 def dashboard_model(hass: HomeAssistant) -> dict[str, Any]:
     """Everything the cards need that isn't in an entity's state."""
@@ -147,12 +168,20 @@ def dashboard_model(hass: HomeAssistant) -> dict[str, Any]:
         and entry.options.get(CONF_DASHBOARD, {}).get(CONF_SHOW_ON_DASHBOARD, True)
         and (server := server_model(hass, entry)) is not None
     ]
+    # The order set in Configure (1, 2, 3...), then the others by name
+    servers.sort(key=lambda server: (server["order"] or 1000, server["name"].lower()))
     truenas = [
-        model
+        {**model, "web_url": state.get("truenas_urls", {}).get(entry.entry_id) or _truenas_url(entry)}
         for entry in hass.config_entries.async_entries(TRUENAS)
         if entry.state is ConfigEntryState.LOADED and (model := truenas_model(hass, entry))
     ]
     return {"created": bool(state.get("created")), "servers": servers, "truenas": truenas}
+
+
+def _truenas_url(entry: Any) -> str | None:
+    """TrueNAS's web UI as TrueNAS Apps reaches it: https:// and the address in its setup."""
+    host = str(entry.data.get(CONF_HOST) or "").strip()
+    return f"https://{host}" if host else None
 
 
 def _shown(entry: er.RegistryEntry) -> bool:
@@ -226,7 +255,8 @@ def server_model(hass: HomeAssistant, entry: Any) -> dict[str, Any] | None:
         "device_id": device.id,
         "name": device.name_by_user or device.name or entry.title,
         "host": host,
-        "bmc_url": device.configuration_url,
+        "bmc_url": bmc_url(entry),
+        "order": options.get(CONF_ORDER),
         "online": coordinator.last_update_success,
         "manufacturer": info.manufacturer if info else None,
         "model": info.model if info else None,

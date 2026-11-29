@@ -52,11 +52,16 @@ Every button that turns a server off, resets it or power cycles it asks first.
 ![The Applications tab](images/dashboard-applications.png)
 
 Shown when TrueNAS Apps (1.5.0 or newer) is set up. Totals for your apps and TrueNAS, then every app with its status,
-CPU, memory and network use, Start/Stop, its logs, and a ⋮ menu (restart, recreate, update, details). Pick a
+CPU, memory and network use, Start/Stop, its logs, and a ⋮ menu (restart, recreate, update, details). Show them as cards or
+as a list (the **View** switch; your browser remembers the choice, as it does for the Overview's Cards/Table). Pick a
 category on the left (Media, Games, Productivity, Development, Home Automation, AI, Networking, Security, Storage,
 Monitoring), filter by status, search and sort; see storage pools, the apps using the most CPU, memory or network, available updates (with
 an Install button), TrueNAS's CPU, memory and network graphs, and recent app events. Each app's icon is the one
 TrueNAS Apps' update entity shows.
+
+The **TrueNAS** button at the top opens TrueNAS's web interface, at `https://` and the address TrueNAS Apps connects
+to. To open it somewhere else (a name, another port, a reverse proxy), click the link button next to it and enter the
+address; it's saved for every admin, and an empty address goes back to the default.
 
 The categories are built in: IPMI knows the apps people commonly run on TrueNAS (Jellyfin, the *arr apps, Immich,
 Nextcloud, Paperless, Home Assistant, Traefik, Vaultwarden and many more) and files each by its TrueNAS app name, so
@@ -72,6 +77,8 @@ it per server under **Settings → Devices & services → IPMI → ⚙ Configure
 | Setting | Used for | When empty |
 |---|---|---|
 | Show on the Home Lab dashboard | Leaving a server off the dashboard | Shown |
+| Position | The order of the servers (cards, table rows and tabs): 1 first, then 2... | After the numbered ones, by name |
+| BMC web page | Where Console and Open KVM go (and the device page's link), e.g. `https://ipmi-srv-01.lan` | `https://` and the BMC's address |
 | Power draw | The power figures and graphs | IPMI's Power consumption |
 | Energy | Today's energy | IPMI's Energy |
 | Uptime | Uptime (a duration, or a timestamp of the last boot) | Not shown (the BMC can't tell) |

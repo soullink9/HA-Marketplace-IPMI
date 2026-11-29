@@ -142,6 +142,29 @@ function openLink(url) {
   if (url) window.open(url, "_blank", "noopener,noreferrer");
 }
 
+// The Cards/List choices are remembered in this browser (only there: nothing is sent anywhere)
+const REMEMBERED = ["view", "appView"];
+const STORAGE_KEY = "ipmi-dashboard-views";
+
+function remembered() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    return Object.fromEntries(REMEMBERED.filter((key) => typeof saved[key] === "string").map((key) => [key, saved[key]]));
+  } catch (error) {
+    return {};
+  }
+}
+
+function remember(change) {
+  if (!REMEMBERED.some((key) => key in change)) return;
+  try {
+    const saved = { ...remembered(), ...Object.fromEntries(REMEMBERED.filter((key) => key in change).map((key) => [key, change[key]])) };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+  } catch (error) {
+    // private windows and blocked storage: the choice just isn't remembered
+  }
+}
+
 function slug(text) {
   return String(text || "server").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "server";
 }
@@ -429,7 +452,7 @@ class IpmiCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this.ui = {};
+    this.ui = remembered();
     this.model = null;
     this.extra = {};
     this.charts = new Map();
@@ -594,6 +617,7 @@ class IpmiCard extends HTMLElement {
 
   setUi(change) {
     this.ui = { ...this.ui, menu: null, ...change };
+    remember(change);
     this.schedule();
   }
 
@@ -614,14 +638,14 @@ class IpmiCard extends HTMLElement {
     this.showDialog(title || "Are you sure?", esc(question), true);
   }
 
-  showDialog(title, html, ask = false, wide = false) {
+  showDialog(title, html, ask = false, wide = false, actions = null) {
     this.closeDialog();
     const overlay = document.createElement("div");
     overlay.className = "overlay";
     overlay.innerHTML = `<div class="dialog ${wide ? "wide" : ""}" role="dialog" aria-modal="true">
       <h2>${esc(title)}</h2><div class="muted" style="margin-top:8px">${html}</div>
-      <div class="actions">${ask ? `<button class="btn" data-action="close">Cancel</button>
-        <button class="btn primary" data-action="confirm-yes">Yes, do it</button>` : `<button class="btn primary" data-action="close">Close</button>`}</div></div>`;
+      <div class="actions">${actions ?? (ask ? `<button class="btn" data-action="close">Cancel</button>
+        <button class="btn primary" data-action="confirm-yes">Yes, do it</button>` : `<button class="btn primary" data-action="close">Close</button>`)}</div></div>`;
     overlay.addEventListener("click", (event) => {
       if (event.target === overlay) this.closeDialog();
     });
@@ -1096,7 +1120,9 @@ class IpmiAppsCard extends IpmiCard {
 
     const header = `<div class="tiles compact" style="grid-template-columns:minmax(260px,1.6fr) repeat(auto-fit,minmax(140px,1fr))">
       <ha-card class="tile"><ha-icon class="info" icon="mdi:cube-outline" style="--mdc-icon-size:52px"></ha-icon><div>
-        <div class="value" style="font-size:1.5rem">Homelab Applications</div><div class="sub" style="white-space:normal">${esc(t.name)} | Containerized Services | All-in-one View</div></div></ha-card>
+        <div class="value" style="font-size:1.5rem">Homelab Applications</div><div class="sub" style="white-space:normal">${esc(t.name)} | Containerized Services | All-in-one View</div>
+        <div class="row" style="margin-top:8px;gap:6px"><button class="btn small" data-action="open" data-url="${esc(t.web_url || "")}" ${t.web_url ? "" : "disabled"}><ha-icon icon="mdi:open-in-new"></ha-icon>TrueNAS</button>
+        <button class="btn small" data-action="truenas-url" data-entry="${esc(t.entry_id)}" data-url="${esc(t.web_url || "")}" title="Set TrueNAS's web address" aria-label="Set TrueNAS's web address"><ha-icon icon="mdi:link-edit"></ha-icon></button></div></div></ha-card>
       ${this.tile("mdi:cube-outline", "info", apps.length, "Total Apps", `${updates.length} with updates`)}
       ${this.tile("mdi:check-circle", "success", running, "Running", apps.length ? `${Math.round((running / apps.length) * 100)}% healthy` : "")}
       ${this.tile("mdi:close-circle", "error", stopped, "Stopped", apps.length ? `${Math.round((stopped / apps.length) * 100)}%` : "")}
@@ -1132,11 +1158,15 @@ class IpmiAppsCard extends IpmiCard {
     const net = (a) => (inBase(hass, a.network_rx) || 0) + (inBase(hass, a.network_tx) || 0);
     const by = { name: (a, b) => a.name.localeCompare(b.name), cpu: (a, b) => (numberOf(hass, b.cpu) || 0) - (numberOf(hass, a.cpu) || 0), memory: (a, b) => (inBase(hass, b.memory) || 0) - (inBase(hass, a.memory) || 0), network: (a, b) => net(b) - net(a) };
     list = [...list].sort(by[sort] || by.name);
-    const center = `<ha-card><div class="between" style="margin-bottom:12px"><h2>Applications</h2></div>
+    const appView = this.ui.appView || "cards";
+    const center = `<ha-card><div class="between" style="margin-bottom:12px"><h2>Applications</h2>
+      <div class="row"><span class="muted small">View:</span><div class="seg">
+      <button class="${appView === "cards" ? "on" : ""}" data-action="ui" data-value='{"appView":"cards"}'><ha-icon icon="mdi:view-grid-outline"></ha-icon>Cards</button>
+      <button class="${appView === "list" ? "on" : ""}" data-action="ui" data-value='{"appView":"list"}'><ha-icon icon="mdi:view-list"></ha-icon>List</button></div></div></div>
       <div class="between" style="margin-bottom:14px"><input type="search" placeholder="Search applications…" data-ui-input="search" data-focus="search" value="${esc(this.ui.search || "")}" style="flex:1;min-width:180px">
         <div class="seg">${["all", "running", "stopped", "updates"].map((k) => `<button class="${filter === k ? "on" : ""}" data-action="ui" data-value='{"filter":"${k}"}'>${{ all: "All", running: "Running", stopped: "Stopped", updates: "Update Available" }[k]}</button>`).join("")}</div>
         <select data-ui="sort" aria-label="Sort by">${[["name", "Name"], ["cpu", "CPU"], ["memory", "Memory"], ["network", "Network"]].map(([k, l]) => `<option value="${k}" ${sort === k ? "selected" : ""}>Sort by: ${l}</option>`).join("")}</select></div>
-      ${list.length ? `<div class="apps">${list.map((a) => this.appCard(hass, a, t)).join("")}</div>` : `<div class="empty">No applications match</div>`}</ha-card>`;
+      ${!list.length ? `<div class="empty">No applications match</div>` : appView === "list" ? this.appTable(hass, list, t) : `<div class="apps">${list.map((a) => this.appCard(hass, a, t)).join("")}</div>`}</ha-card>`;
 
     const tabKey = this.ui.top || "cpu";
     const topValue = { cpu: (a) => numberOf(hass, a.cpu), memory: (a) => inBase(hass, a.memory), network: (a) => net(a) };
@@ -1180,6 +1210,8 @@ class IpmiAppsCard extends IpmiCard {
       .apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
       .app { border: 1px solid var(--ipmi-line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
       .app .name { font-weight: 600; cursor: pointer; }
+      .applist .name { font-weight: 600; cursor: pointer; white-space: nowrap; } .applist td { vertical-align: middle; white-space: nowrap; }
+      .tiles .tile .btn ha-icon, .tiles.compact .tile .btn ha-icon { --mdc-icon-size: 18px; }
       .app .facts { display: grid; grid-template-columns: 1fr auto; gap: 4px; font-size: .88rem; }
       .app .facts span:nth-child(odd) { color: var(--ipmi-muted); }
       .app .buttons { display: flex; gap: 6px; }
@@ -1196,7 +1228,7 @@ class IpmiAppsCard extends IpmiCard {
     return `<span class="appicon" style="width:${size}px;height:${size}px"><ha-icon icon="mdi:cube-outline" style="--mdc-icon-size:${Math.round(size * 0.6)}px"></ha-icon></span>`;
   }
 
-  appCard(hass, a, t) {
+  appParts(hass, a, t, small = false) {
     const state = this.appState(hass, a);
     const value = stateOf(hass, a.status)?.state;
     const rx = inBase(hass, a.network_rx);
@@ -1214,13 +1246,39 @@ class IpmiAppsCard extends IpmiCard {
       a.update && this.hasUpdate(hass, a) && `<button data-action="service" data-value="update.install" data-entity="${esc(a.update)}" data-title="Update ${esc(a.name)}?" data-confirm="TrueNAS installs the new version; ${esc(a.name)} restarts while it updates."><ha-icon icon="mdi:download"></ha-icon>Install update</button>`,
       `<button data-action="more-info" data-entity="${esc(a.status || a.switch || "")}"><ha-icon icon="mdi:information-outline"></ha-icon>Details</button>`,
     ].filter(Boolean);
+    const menu = `<div class="menu"><button class="btn small" style="border:0" data-action="menu" data-value="${esc(menuKey)}" aria-label="More"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
+        ${this.ui.menu === menuKey ? `<div class="items right">${items.join("")}</div>` : ""}</div>`;
+    const status = `<span class="small ${state.tone}"><span class="dot"></span> ${esc(state.label)}${this.hasUpdate(hass, a) ? ` <span class="warning">· update</span>` : ""}</span>`;
+    const cpu = a.cpu ? esc(shown(hass, a.cpu)) : "—";
+    const ram = a.memory ? bytes(inBase(hass, a.memory)) : "—";
+    // In the list, the buttons are icons (named by their tooltip) so a row fits
+    const shrink = (html) =>
+      small
+        ? html
+            .replaceAll('class="btn ', 'class="btn small ')
+            .replaceAll('class="btn"', 'class="btn small"')
+            .replace(/(<button[^>]*?)>(<ha-icon[^>]*><\/ha-icon>)([^<]+)<\/button>/g, '$1 title="$3" aria-label="$3">$2</button>')
+        : html;
+    return { status, cpu, ram, network, toggle: shrink(toggle), logs: shrink(logs), menu };
+  }
+
+  appCard(hass, a, t) {
+    const p = this.appParts(hass, a, t);
     return `<div class="app"><div class="row">${this.appIcon(hass, a, 40)}<div class="grow">
         <div class="name" data-action="more-info" data-entity="${esc(a.status || "")}">${esc(a.name)}</div>
-        <div class="small ${state.tone}"><span class="dot"></span> ${esc(state.label)}${this.hasUpdate(hass, a) ? ` <span class="warning">· update</span>` : ""}</div></div>
-        <div class="menu"><button class="btn small" style="border:0" data-action="menu" data-value="${esc(menuKey)}" aria-label="More"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
-        ${this.ui.menu === menuKey ? `<div class="items right">${items.join("")}</div>` : ""}</div></div>
-      <div class="facts"><span>CPU</span><span>${a.cpu ? esc(shown(hass, a.cpu)) : "—"}</span><span>RAM</span><span>${a.memory ? bytes(inBase(hass, a.memory)) : "—"}</span><span>Network</span><span>${network}</span></div>
-      <div class="buttons">${toggle}${logs}</div></div>`;
+        <div>${p.status}</div></div>${p.menu}</div>
+      <div class="facts"><span>CPU</span><span>${p.cpu}</span><span>RAM</span><span>${p.ram}</span><span>Network</span><span>${p.network}</span></div>
+      <div class="buttons">${p.toggle}${p.logs}</div></div>`;
+  }
+
+  appTable(hass, list, t) {
+    return `<div style="overflow-x:auto"><table class="applist"><thead><tr><th>Application</th><th>Status</th><th>Category</th><th>CPU</th><th>RAM</th><th>Network</th><th></th></tr></thead><tbody>
+      ${list.map((a) => {
+        const p = this.appParts(hass, a, t, true);
+        return `<tr><td><div class="row" style="gap:10px">${this.appIcon(hass, a, 28)}<span class="name" data-action="more-info" data-entity="${esc(a.status || "")}">${esc(a.name)}</span></div></td>
+          <td>${p.status}</td><td class="muted">${esc(a.category || "")}</td><td>${p.cpu}</td><td>${p.ram}</td><td>${p.network}</td>
+          <td><div class="row" style="justify-content:flex-end;gap:6px;flex-wrap:nowrap">${p.toggle}${p.logs}${p.menu}</div></td></tr>`;
+      }).join("")}</tbody></table></div>`;
   }
 
   donut(percent, label, sub, color) {
@@ -1249,6 +1307,31 @@ class IpmiAppsCard extends IpmiCard {
   }
 
   async onAction(action, data) {
+    if (action === "truenas-url") {
+      this.urlEntry = data.entry;
+      this.showDialog(
+        "TrueNAS web address",
+        `Where the TrueNAS button opens TrueNAS's web interface. Leave it empty to use the address TrueNAS Apps connects to.
+        <input type="url" id="truenas-url" placeholder="https:// and TrueNAS's address or name" value="${esc(data.url || "")}" style="width:100%;margin-top:12px;box-sizing:border-box">
+        <div class="error small" id="truenas-url-error" style="margin-top:6px"></div>`,
+        false, false,
+        `<button class="btn" data-action="close">Cancel</button><button class="btn primary" data-action="truenas-url-save">Save</button>`,
+      );
+      return;
+    }
+    if (action === "truenas-url-save") {
+      const input = this.shadowRoot.getElementById("truenas-url");
+      try {
+        await this._hass.callWS({ type: "ipmi/dashboard/truenas_url", entry_id: this.urlEntry, url: input?.value || "" });
+        this.closeDialog();
+        cache.at = 0;
+        this.refresh(true);
+      } catch (error) {
+        const message = this.shadowRoot.getElementById("truenas-url-error");
+        if (message) message.textContent = error?.message || String(error);
+      }
+      return;
+    }
     if (action !== "logs") return;
     this.showDialog(`Logs: ${data.name}`, "Reading the latest 100 lines from TrueNAS…", false, true);
     try {

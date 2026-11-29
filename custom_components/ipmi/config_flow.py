@@ -29,10 +29,12 @@ import probatio
 from .client import BmcInfo, IpmiAuthError, IpmiClient, IpmiError
 from .const import (
     CONF_ASSET_TAG,
+    CONF_BMC_URL,
     CONF_DASHBOARD,
     CONF_ENERGY_ENTITY,
     CONF_GROUPS,
     CONF_LOCATION,
+    CONF_ORDER,
     CONF_PICTURE,
     CONF_POWER_ENTITY,
     CONF_SCAN_INTERVAL,
@@ -48,6 +50,7 @@ from .const import (
     MIN_SCAN_INTERVAL,
 )
 from .coordinator import IpmiConfigEntry
+from .entity import web_address
 
 PORT_SELECTOR = NumberSelector(NumberSelectorConfig(min=1, max=65535, step=1, mode=NumberSelectorMode.BOX))
 PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
@@ -87,6 +90,10 @@ OPTIONS_SCHEMA = probatio.Schema(
             probatio.Schema(
                 {
                     probatio.Required(CONF_SHOW_ON_DASHBOARD, default=True): BooleanSelector(),
+                    probatio.Optional(CONF_ORDER): NumberSelector(
+                        NumberSelectorConfig(min=1, max=99, step=1, mode=NumberSelectorMode.BOX)
+                    ),
+                    probatio.Optional(CONF_BMC_URL): TextSelector(TextSelectorConfig(type=TextSelectorType.URL)),
                     probatio.Optional(CONF_POWER_ENTITY): EntitySelector(
                         EntitySelectorConfig(domain="sensor", device_class="power")
                     ),
@@ -213,10 +220,15 @@ class IpmiOptionsFlow(OptionsFlowWithReload):
             user_input[CONF_SCAN_INTERVAL] = int(user_input[CONF_SCAN_INTERVAL])
             dashboard = {key: value for key, value in user_input.get(CONF_DASHBOARD, {}).items() if value != ""}
             user_input[CONF_DASHBOARD] = dashboard
+            if CONF_ORDER in dashboard:
+                dashboard[CONF_ORDER] = int(dashboard[CONF_ORDER])
             picture = dashboard.get(CONF_PICTURE)
+            bmc_url = dashboard.get(CONF_BMC_URL, "").strip()
             # Only a picture Home Assistant serves itself (e.g. /local/...): nothing is loaded from other sites
             if picture and (not picture.startswith("/") or picture.startswith("//")):
                 errors["base"] = "picture_not_local"
+            elif bmc_url and not web_address(bmc_url):
+                errors["base"] = "bad_url"
             else:
                 return self.async_create_entry(data=user_input)
         return self.async_show_form(

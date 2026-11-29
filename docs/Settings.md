@@ -45,6 +45,8 @@ leave a field empty to use what IPMI reads itself.
 | Setting | What it does |
 |---|---|
 | Show on the Home Lab dashboard | Untick to leave this server off the dashboard |
+| Position | Where the server comes on the dashboard: 1 first, then 2 and so on; servers without one come after, by name |
+| BMC web page | The address the dashboard's Console and Open KVM buttons open, and the device page's link (http:// or https://); `https://` and the BMC's address when empty |
 | Power draw | A power sensor (W) to use instead of IPMI's Power consumption, e.g. a smart plug's |
 | Energy | An energy sensor (kWh) for today's energy, instead of IPMI's Energy |
 | Uptime | A sensor with the operating system's uptime (a duration, or the time it booted); the BMC can't tell |
