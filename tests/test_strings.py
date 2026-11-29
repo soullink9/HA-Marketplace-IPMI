@@ -166,6 +166,9 @@ def test_dashboard_files():
     for needle in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket(", "import(", "<script", "@import"):
         check(needle not in script, f"ipmi-dashboard.js: doesn't use {needle}")
     check("require_admin: true" in script, "the dashboard is created for admins only")
+    # A redraw updates the cards in place; rebuilding them restarts the history charts and reloads every icon
+    check("shadowRoot.innerHTML =" not in script, "ipmi-dashboard.js: redraws update in place")
+    check("morphChildren(this.shadowRoot" in script, "ipmi-dashboard.js: redraws go through morphChildren")
 
 
 def test_app_categories():

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.8 (2026-11-29)
+
+- **Smooth updates on the Home Lab dashboard.** When a reading changed, every card used to be rebuilt from scratch:
+  the history graphs were taken out and put back (so they drew themselves again), and every icon and app picture
+  loaded again, which made the page flicker every few seconds. Now only the figures that changed are updated, in
+  place. The graphs are left alone and add new points as they come, and icons, pictures, open menus, scroll
+  positions and what you're typing in the search box all stay as they are. Apps that move as the CPU, memory or
+  network sort changes are moved, not rebuilt.
+
 ## 0.2.7 (2026-11-29)
 
 - **Many more apps get a category.** Besides the apps people commonly run on TrueNAS, the Applications tab now knows

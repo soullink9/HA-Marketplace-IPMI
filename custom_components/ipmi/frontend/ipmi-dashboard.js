@@ -450,6 +450,70 @@ const STYLE = `
 // ------------------------------------------------------------------------------------------------------------------
 // Base card: renders when what it shows changes, keeps embedded chart cards alive, handles clicks and confirmation
 // ------------------------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------------------------
+// Updating in place: a redraw changes only what differs, so icons, pictures, charts, menus and scroll positions stay
+// put and nothing flickers. Children with a data-key are matched by it (the app list reorders as figures change).
+// ------------------------------------------------------------------------------------------------------------------
+const keyOf = (node) => (node.nodeType === Node.ELEMENT_NODE ? node.getAttribute("data-key") : null);
+
+function sameKind(a, b) {
+  return a.nodeType === b.nodeType && a.nodeName === b.nodeName && keyOf(a) === keyOf(b)
+    && (a.nodeType !== Node.ELEMENT_NODE || a.getAttribute("data-chart") === b.getAttribute("data-chart"));
+}
+
+function morphAttributes(from, to) {
+  for (const { name } of [...from.attributes]) if (!to.hasAttribute(name)) from.removeAttribute(name);
+  for (const { name, value } of [...to.attributes]) if (from.getAttribute(name) !== value) from.setAttribute(name, value);
+  // A form field's shown value is a property, not the attribute; leave the one being typed in alone
+  if ((from.nodeName === "INPUT" || from.nodeName === "TEXTAREA") && from !== from.getRootNode().activeElement) {
+    const value = to.getAttribute("value") ?? "";
+    if (from.value !== value) from.value = value;
+  }
+}
+
+function morphNode(from, to) {
+  if (from.nodeType !== Node.ELEMENT_NODE) {
+    if (from.nodeValue !== to.nodeValue) from.nodeValue = to.nodeValue;
+    return;
+  }
+  morphAttributes(from, to);
+  if (from.hasAttribute("data-chart")) return; // Home Assistant's own card lives in here, and keeps itself up to date
+  morphChildren(from, to);
+  if (from.nodeName === "SELECT") {
+    const chosen = [...to.options].find((o) => o.hasAttribute("selected"));
+    if (chosen && from.value !== chosen.value) from.value = chosen.value;
+  }
+}
+
+/** Make `from`'s children look like `to`'s, reusing the nodes that are already there. `keep` children are left. */
+function morphChildren(from, to, keep = () => false) {
+  const keyed = new Map();
+  for (const child of from.childNodes) if (keyOf(child) !== null) keyed.set(keyOf(child), child);
+  let at = from.firstChild;
+  const skip = () => {
+    while (at && keep(at)) at = at.nextSibling;
+  };
+  for (const want of [...to.childNodes]) {
+    skip();
+    const key = keyOf(want);
+    let have = key !== null ? keyed.get(key) : at;
+    if (have && (have === at || key !== null) && sameKind(have, want)) {
+      if (key !== null) keyed.delete(key);
+      if (have !== at) from.insertBefore(have, at);
+      else at = at.nextSibling;
+      morphNode(have, want);
+    } else {
+      from.insertBefore(want, at); // nothing to reuse here: take the new node as it is
+    }
+  }
+  skip();
+  while (at) {
+    const next = at.nextSibling;
+    if (!keep(at)) at.remove();
+    at = next;
+  }
+}
+
 class IpmiCard extends HTMLElement {
   constructor() {
     super();
@@ -538,7 +602,9 @@ class IpmiCard extends HTMLElement {
     const focus = focused?.dataset?.focus ? { key: focused.dataset.focus, at: focused.selectionStart } : null;
     // Scrolled boxes (the app list) keep their place when the card redraws
     const scrolled = Object.fromEntries([...this.shadowRoot.querySelectorAll("[data-scroll]")].map((el) => [el.dataset.scroll, el.scrollTop]));
-    this.shadowRoot.innerHTML = `<style>${STYLE}${this.css ? this.css() : ""}</style>${this.body()}`;
+    const next = document.createElement("template");
+    next.innerHTML = `<style>${STYLE}${this.css ? this.css() : ""}</style>${this.body()}`;
+    morphChildren(this.shadowRoot, next.content, (node) => node === this.dialog);
     this.placeCharts();
     this.afterRender?.();
     for (const el of this.shadowRoot.querySelectorAll("[data-scroll]")) el.scrollTop = scrolled[el.dataset.scroll] || 0;
@@ -1191,7 +1257,7 @@ class IpmiAppsCard extends IpmiCard {
         ${this.donut(memPct, "Memory", memUsed !== null && memTotal ? `${bytes(memUsed)} / ${bytes(memTotal)}` : "", "var(--ipmi-success)")}</div></ha-card>
       <ha-card><h3 style="margin-bottom:12px">Top Resource Usage</h3><div class="seg" style="width:100%;margin-bottom:12px">
         ${["cpu", "memory", "network"].map((k) => `<button style="flex:1;justify-content:center" class="${tabKey === k ? "on" : ""}" data-action="ui" data-value='{"top":"${k}"}'>${{ cpu: "CPU", memory: "Memory", network: "Network" }[k]}</button>`).join("")}</div>
-        ${top.length ? top.map((x) => `<div class="toprow">${this.appIcon(hass, x.a, 22)}<span class="grow small">${esc(x.a.name)}</span><span class="small" style="width:70px;text-align:right">${topText(x.v)}</span>
+        ${top.length ? top.map((x) => `<div class="toprow" data-key="${esc(x.a.name)}">${this.appIcon(hass, x.a, 22)}<span class="grow small">${esc(x.a.name)}</span><span class="small" style="width:70px;text-align:right">${topText(x.v)}</span>
           <div class="bar" style="width:38%;margin:0"><span style="width:${(x.v / topMax) * 100}%;background:var(--ipmi-error)"></span></div></div>`).join("") : `<div class="empty small">No usage figures</div>`}</ha-card>
       <ha-card><div class="between" style="margin-bottom:10px"><h3>Updates Available (${updates.length})</h3></div>
         ${updates.length ? updates.map((a) => {
@@ -1295,7 +1361,7 @@ class IpmiAppsCard extends IpmiCard {
 
   appCard(hass, a, t) {
     const p = this.appParts(hass, a, t);
-    return `<div class="app"><div class="row">${this.appIcon(hass, a, 40)}<div class="grow">
+    return `<div class="app" data-key="${esc(a.name)}"><div class="row">${this.appIcon(hass, a, 40)}<div class="grow">
         <div class="name" data-action="more-info" data-entity="${esc(a.status || "")}">${esc(a.name)}</div>
         <div>${p.status}</div></div>${p.menu}</div>
       <div class="facts"><span>CPU</span><span>${p.cpu}</span><span>RAM</span><span>${p.ram}</span><span>Network</span><span>${p.network}</span></div>
@@ -1306,7 +1372,7 @@ class IpmiAppsCard extends IpmiCard {
     return `<div><table class="applist"><thead><tr><th>Application</th><th>Status</th><th>Category</th><th>CPU</th><th>RAM</th><th>Network</th><th></th></tr></thead><tbody>
       ${list.map((a) => {
         const p = this.appParts(hass, a, t, true);
-        return `<tr><td><div class="row" style="gap:10px">${this.appIcon(hass, a, 28)}<span class="name" data-action="more-info" data-entity="${esc(a.status || "")}">${esc(a.name)}</span></div></td>
+        return `<tr data-key="${esc(a.name)}"><td><div class="row" style="gap:10px">${this.appIcon(hass, a, 28)}<span class="name" data-action="more-info" data-entity="${esc(a.status || "")}">${esc(a.name)}</span></div></td>
           <td>${p.status}</td><td class="muted">${esc(a.category || "")}</td><td>${p.cpu}</td><td>${p.ram}</td><td>${p.network}</td>
           <td><div class="row" style="justify-content:flex-end;gap:6px;flex-wrap:nowrap">${p.toggle}${p.logs}${p.menu}</div></td></tr>`;
       }).join("")}</tbody></table></div>`;
