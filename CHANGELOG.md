@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026.11.30
+
+- **No more deprecation warning from the Home Lab dashboard.** Home Assistant 2026.11 warns that IPMI "calls
+  `device_registry.async_get_device`, which is deprecated" (it stops working in 2027.8). The dashboard now finds each
+  server's device with `async_get_device_by_identifier`, within that server's own config entry.
+
+### Repository
+
+- Tests now fail if IPMI calls anything Home Assistant reports as deprecated, so the next one is caught before release.
+
 ## 2026.11.29
 
 IPMI now follows the same playbook as its author's other Home Assistant Marketplace integrations: date versions, the same

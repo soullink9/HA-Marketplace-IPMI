@@ -34,6 +34,15 @@ def fake_pyghmi(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     fake_bmc.BMCS.clear()
 
 
+@pytest.fixture(autouse=True)
+def no_deprecated_calls(caplog: pytest.LogCaptureFixture) -> Iterator[None]:
+    """Fail any test in which IPMI calls something Home Assistant has deprecated, so a deprecation shows up here
+    rather than as a warning in someone's log."""
+    yield
+    detected = [r.getMessage() for r in caplog.get_records("call") if "custom integration 'ipmi'" in r.getMessage()]
+    assert not detected, detected
+
+
 @pytest.fixture
 def bmc() -> fake_bmc.FakeBmc:
     """Soul's board: an ASRock Rack X570D4U-2L2T on BMC 1.35.00, at LOGIN's address."""

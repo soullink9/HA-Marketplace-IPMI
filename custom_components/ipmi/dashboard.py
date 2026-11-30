@@ -198,7 +198,7 @@ def server_model(hass: HomeAssistant, entry: Any) -> dict[str, Any] | None:
     data, info = coordinator.data, coordinator.client.info
     sid = server_id(coordinator)
     devices = dr.async_get(hass)
-    device = devices.async_get_device(identifiers={(DOMAIN, sid)})
+    device = devices.async_get_device_by_identifier((DOMAIN, sid), entry.entry_id)
     if device is None:
         return None
     options = entry.options.get(CONF_DASHBOARD, {})
