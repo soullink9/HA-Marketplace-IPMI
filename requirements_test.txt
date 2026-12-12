@@ -9,4 +9,4 @@ pytest-homeassistant-custom-component==0.13.375
 home-assistant-frontend==20260930.5
 # The integration's own requirement, at the version manifest.json pins (test_pyghmi.py runs it for real; a test
 # checks the two agree).
-pyghmi==1.6.19
+pyghmi==1.6.20

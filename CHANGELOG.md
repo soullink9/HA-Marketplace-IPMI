@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026.12.12
+
+Dependency update.
+
+- **pyghmi 1.6.20.** The IPMI library now drops malformed or unexpected packets instead of letting them break its
+  network loop, and limits how many half-open sessions it keeps. No CVE is published for either.
+- **Update Home Assistant to 2026.12.2.** It's a critical security release that replaces the `orjson` JSON library,
+  which has unpatched code-execution flaws. IPMI doesn't use `orjson` itself, but it runs inside Home Assistant.
+
+### Repository
+
+- ruff 0.17.7 (hashes updated) and the Gitea job image `python:3.14-trixie` at its current digest.
+- Checked and already current: actions/checkout v7.0.1, actions/setup-python v7.1.0, hassfest and the HACS action
+  (newest commits), pytest-homeassistant-custom-component 0.13.375 (still the newest).
+
 ## 2026.11.30
 
 - **No more deprecation warning from the Home Lab dashboard.** Home Assistant 2026.11 warns that IPMI "calls

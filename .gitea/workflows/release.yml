@@ -54,7 +54,7 @@ jobs:
     # IPMI needs Home Assistant 2026.11 or newer, which runs on Python 3.14, so that's what the checks use
     runs-on: ubuntu-latest
     container:
-      image: python:3.14-trixie@sha256:40bc16b613d4d54b03d301542b3123b855b167a66436bfdc91004e46d3a64043
+      image: python:3.14-trixie@sha256:66092eb6ee511638a8923191cfb9e508740ab7c40c2b38e34e00d3b890ff2947
     steps:
       - name: Get the code
         env:
@@ -81,7 +81,7 @@ jobs:
     permissions:
       contents: write # to create the release and upload its zip
     container:
-      image: python:3.14-trixie@sha256:40bc16b613d4d54b03d301542b3123b855b167a66436bfdc91004e46d3a64043
+      image: python:3.14-trixie@sha256:66092eb6ee511638a8923191cfb9e508740ab7c40c2b38e34e00d3b890ff2947
     steps:
       - name: Get the code
         env:
