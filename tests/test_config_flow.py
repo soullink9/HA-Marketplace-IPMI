@@ -55,7 +55,7 @@ async def test_generic_board_title(hass: HomeAssistant) -> None:
 async def test_reauth(hass: HomeAssistant, loaded: MockConfigEntry, bmc: fake_bmc.FakeBmc) -> None:
     """A changed password asks for the login again; the new one is checked, stored, and the entry reloaded."""
     bmc.password = "changed"
-    loaded.runtime_data.client._drop_session()  # noqa: SLF001  (a new password only matters at the next login)
+    await loaded.runtime_data.client._drop_session()  # noqa: SLF001  (a new password only matters at the next login)
     await loaded.runtime_data.async_refresh()
     await hass.async_block_till_done()
     flows = [flow for flow in hass.config_entries.flow.async_progress() if flow["context"]["source"] == "reauth"]

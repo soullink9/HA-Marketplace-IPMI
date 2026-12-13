@@ -1,6 +1,6 @@
 """Switches: Power (on powers on, off asks the operating system to shut down) and the identify LED."""
 
-from typing import Any
+from typing import Any, override
 
 from homeassistant.components.switch import SwitchDeviceClass, SwitchEntity
 from homeassistant.const import EntityCategory
@@ -38,15 +38,18 @@ class PowerSwitch(IpmiEntity, SwitchEntity):
         """The power switch."""
         super().__init__(coordinator, "power_switch")
 
+    @override
     @property
     def is_on(self) -> bool:
         """On while the server is powered on."""
         return self.coordinator.data.chassis.power_on
 
+    @override
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Power the server on."""
         await self.coordinator.async_run(self.coordinator.client.power, "on", follow_power=True)
 
+    @override
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Ask the operating system to shut down."""
         await self.coordinator.async_run(self.coordinator.client.power, "shutdown", follow_power=True)
@@ -65,11 +68,13 @@ class IdentifySwitch(IpmiEntity, SwitchEntity):
         super().__init__(coordinator, "identify")
         self._assumed: bool | None = None
 
+    @override
     @property
     def assumed_state(self) -> bool:
         """True when the BMC doesn't report the LED's state."""
         return self.coordinator.data.chassis.identify is None
 
+    @override
     @property
     def is_on(self) -> bool | None:
         """On while the LED is lit (temporarily or until turned off)."""
@@ -78,12 +83,14 @@ class IdentifySwitch(IpmiEntity, SwitchEntity):
             return self._assumed
         return state != "off"
 
+    @override
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Light the LED until it's turned off."""
         await self.coordinator.async_run(self.coordinator.client.identify, True)
         self._assumed = True
         self.async_write_ha_state()
 
+    @override
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the LED off."""
         await self.coordinator.async_run(self.coordinator.client.identify, False)

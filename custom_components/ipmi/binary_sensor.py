@@ -3,6 +3,8 @@ and one for each state sensor the BMC has (PSU status, chassis intrusion, CPU PR
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
+from typing import Any, override
 
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
@@ -92,13 +94,13 @@ async def async_setup_entry(
         found: EntityFactories = {
             description.key: (
                 description.group,
-                lambda description=description: IpmiBinarySensor(coordinator, description),
+                partial(IpmiBinarySensor, coordinator, description),
             )
             for description in BINARY_SENSORS
         }
         for key, reading in coordinator.data.readings.items():
             if reading.kind == "discrete":
-                found[f"sdr_{key}"] = (reading_group(reading), lambda key=key: SdrProblemSensor(coordinator, key))
+                found[f"sdr_{key}"] = (reading_group(reading), partial(SdrProblemSensor, coordinator, key))
         return found
 
     async_add_when_present(entry, async_add_entities, "binary_sensor", factories)
@@ -114,13 +116,15 @@ class IpmiBinarySensor(IpmiEntity, BinarySensorEntity):
         super().__init__(coordinator, description.key)
         self.entity_description = description
 
+    @override
     @property
     def is_on(self) -> bool:
         """The state, from the latest data."""
         return self.entity_description.is_on_fn(self.coordinator.data)
 
+    @override
     @property
-    def extra_state_attributes(self) -> dict | None:
+    def extra_state_attributes(self) -> dict[str, Any] | None:
         """The problems behind Problem, and the last power event behind Power."""
         data = self.coordinator.data
         if self.entity_description.key == "problem":
@@ -136,6 +140,7 @@ class SdrProblemSensor(SdrEntity, BinarySensorEntity):
 
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
 
+    @override
     @property
     def is_on(self) -> bool | None:
         """On when the sensor's health isn't OK."""

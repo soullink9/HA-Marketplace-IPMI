@@ -50,7 +50,7 @@ def test_states():
     )
     assert set(entity["select"]["boot_device"]["state"]) == set(const.BOOT_DEVICES), "Next boot device: every option"
     assert set(const.BOOT_DEVICE_NAMES.values()) <= set(const.BOOT_DEVICES), (
-        "every boot device pyghmi reports maps to an option"
+        "every boot device the BMC can report maps to an option"
     )
     assert set(entity["select"]["fan_mode"]["state"]) == {"auto", "manual"}, "Fan mode: both options"
     assert set(STRINGS["selector"]["groups"]["options"]) == set(const.GROUPS), "Configure form: every group has a label"
@@ -60,7 +60,7 @@ def test_states():
 def test_forms_and_errors():
     """The setup and Configure forms' fields, and the error messages the code raises."""
     flow = (SOURCE / "config_flow.py").read_text()
-    for step in ("user", "reauth_confirm", "reconfigure"):
+    for step in ("user", "discovery_confirm", "reauth_confirm", "reconfigure"):
         assert step in STRINGS["config"]["step"], f"config step {step} has text"
         assert f'step_id="{step}"' in flow, f"config step {step} exists in the flow"
     for field in ("host", "port", "username", "password"):
@@ -73,9 +73,9 @@ def test_forms_and_errors():
     assert set(options) == {const.CONF_SCAN_INTERVAL, const.CONF_GROUPS}, "Configure form: every field has a label"
     code = "".join(path.read_text() for path in SOURCE.glob("*.py"))
     used = set(re.findall(r'translation_key="(\w+)"', code))
-    assert used <= set(STRINGS["exceptions"]), (
-        f"every error message raised has text {sorted(used - set(STRINGS['exceptions'])) or ''}"
-    )
+    known = set(STRINGS["exceptions"]) | set(STRINGS["issues"])
+    assert used <= known, f"every error message and repair issue has text {sorted(used - known) or ''}"
+    assert set(STRINGS["issues"]) <= used, "no unused repair issues"
 
 
 def test_manifest():

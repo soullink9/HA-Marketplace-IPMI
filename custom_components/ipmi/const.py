@@ -70,47 +70,64 @@ POWER_REFRESH_DELAY = 5
 # IPMI 2.0 network functions and commands (IPMI v2.0 rev 1.1 specification, table G-1)
 # ---------------------------------------------------------------------------------------------------------------
 NETFN_CHASSIS = 0x00
-NETFN_APP = 0x06
 NETFN_SENSOR = 0x04
+NETFN_APP = 0x06
 NETFN_STORAGE = 0x0A
+NETFN_TRANSPORT = 0x0C
 NETFN_DCMI = 0x2C
 
+BMC_OWNER = 0x20  # the BMC's own address: the sensors it reads itself (others need bridging, which IPMI doesn't do)
+
+# Chassis (section 28)
 CMD_GET_CHASSIS_STATUS = 0x01
 CMD_CHASSIS_CONTROL = 0x02
 CMD_CHASSIS_IDENTIFY = 0x04
 CMD_SET_POWER_RESTORE_POLICY = 0x06
+CMD_SET_BOOT_OPTIONS = 0x08
+CMD_GET_BOOT_OPTIONS = 0x09
 CMD_GET_POH_COUNTER = 0x0F
 
+# Application (sections 20 and 22)
 CMD_GET_DEVICE_ID = 0x01
 CMD_COLD_RESET = 0x02
 CMD_GET_SYSTEM_GUID = 0x37
+CMD_GET_CHANNEL_INFO = 0x42
 CMD_GET_SYSTEM_INFO = 0x59
+CURRENT_CHANNEL = 0x0E  # "the channel this request came in on"
 
-CMD_GET_SENSOR_READING = 0x2D
+# Sensors (section 35)
 CMD_GET_SENSOR_THRESHOLDS = 0x27
-# Get Sensor Thresholds' order (table 35-9): bit n of the mask says whether threshold n is readable
-THRESHOLD_NAMES = (
-    "lower_non_critical",
-    "lower_critical",
-    "lower_non_recoverable",
-    "upper_non_critical",
-    "upper_critical",
-    "upper_non_recoverable",
-)
+CMD_GET_SENSOR_READING = 0x2D
 
+# Storage: FRU, SDR repository and event log (sections 34, 33 and 31)
+CMD_GET_FRU_INFO = 0x10
+CMD_READ_FRU = 0x11
+CMD_GET_SDR_REPOSITORY_INFO = 0x20
+CMD_RESERVE_SDR = 0x22
+CMD_GET_SDR = 0x23
 CMD_GET_SEL_INFO = 0x40
-CMD_CLEAR_SEL = 0x47
 CMD_RESERVE_SEL = 0x42
+CMD_GET_SEL_ENTRY = 0x43
+CMD_CLEAR_SEL = 0x47
+CMD_GET_SEL_TIME = 0x48
+MAX_SDR_RECORDS = 1024  # more than any BMC has; stops a repository that never ends
+MAX_SEL_RECORDS = 4096  # the most a 64 KiB event log holds
 
+# Transport: the BMC's network settings (section 23.2, table 23-4)
+CMD_GET_LAN_CONFIG = 0x02
+LAN_PARAMETER_IP = 3
+LAN_PARAMETER_MAC = 5
+LAN_PARAMETER_NETMASK = 6
+
+# DCMI (DCMI 1.5 specification, section 6.6.1)
 CMD_DCMI_GET_POWER_READING = 0x02
-
-# The completion code pyghmi gives a command that got no answer at all (not an IPMI code)
-NO_ANSWER_CODE = 0xFFFF
 DCMI_GROUP = 0xDC
 
-# Chassis Control (table 28-4)
-CHASSIS_POWER_CYCLE = 0x02
-CHASSIS_DIAGNOSTIC_INTERRUPT = 0x04
+# A session idle longer than this is replaced before use: BMCs close one after about 60 s without traffic.
+SESSION_IDLE_LIMIT = 45
+
+# Chassis Control (table 28-4), by the client's power actions
+CHASSIS_CONTROLS = {"off": 0x00, "on": 0x01, "cycle": 0x02, "reset": 0x03, "diag": 0x04, "shutdown": 0x05}
 
 # Power restore policy, as Get Chassis Status reports it (bits 6:5 of byte 1) and Set Power Restore Policy takes it
 RESTORE_POLICIES = {0: "always_off", 1: "previous", 2: "always_on"}
@@ -118,30 +135,29 @@ RESTORE_POLICIES = {0: "always_off", 1: "previous", 2: "always_on"}
 # Chassis identify state (bits 5:4 of byte 3)
 IDENTIFY_STATES = {0: "off", 1: "temporary", 2: "on"}
 
-# Boot device override: the select's options, and the names pyghmi uses for them
+# Boot device override (system boot options, table 28-14): the select's options, and the device selector byte each
+# sends (bits 5:2 of boot flags data 2)
+BOOT_FLAGS_PARAMETER = 5
+BOOT_INFO_ACK_PARAMETER = 3
 BOOT_DEVICES = {
-    "default": "default",
-    "network": "network",
-    "hard_disk": "hd",
-    "safe_mode": "safe",
-    "optical": "optical",
-    "removable": "usb",
-    "bios_setup": "setup",
+    "default": 0x00,
+    "network": 0x04,
+    "hard_disk": 0x08,
+    "safe_mode": 0x0C,
+    "optical": 0x14,
+    "removable": 0x3C,
+    "bios_setup": 0x18,
 }
-# pyghmi's names back to ours ("hd" -> "hard_disk"); pyghmi reports some devices under more than one name
+# The device selector (bits 5:2) as the BMC reports it, back to the select's options; the remote media selectors
+# (7-11) have no option and show as unknown
 BOOT_DEVICE_NAMES = {
-    "default": "default",
-    "network": "network",
-    "net": "network",
-    "pxe": "network",
-    "hd": "hard_disk",
-    "safe": "safe_mode",
-    "optical": "optical",
-    "cd": "optical",
-    "floppy": "removable",
-    "usb": "removable",
-    "setup": "bios_setup",
-    "bios": "bios_setup",
+    0x0: "default",
+    0x1: "network",
+    0x2: "hard_disk",
+    0x3: "safe_mode",
+    0x5: "optical",
+    0x6: "bios_setup",
+    0xF: "removable",
 }
 
 HEALTH_STATES = ["ok", "warning", "critical", "failed"]

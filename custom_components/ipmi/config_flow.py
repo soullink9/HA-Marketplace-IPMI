@@ -1,16 +1,25 @@
 """Config flow: add a server (its BMC's address and login), reauthenticate, reconfigure, and the Configure form.
 
 Each server is identified by its system GUID (read from the BMC), so the same server can't be added twice, and
-a BMC that moves to a new address is recognised.
+a BMC that moves to a new address is recognised. Servers are also found: discovery.py pings the network for BMCs
+(integration discovery), and Home Assistant's DHCP watcher reports a known BMC's new address (dhcp).
 """
 
 from collections.abc import Mapping
-from typing import Any
+import ipaddress
+from typing import Any, override
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
+from homeassistant.config_entries import (
+    SOURCE_IGNORE,
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 from homeassistant.core import callback
-from homeassistant.data_entry_flow import section
+from homeassistant.data_entry_flow import AbortFlow, section
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.selector import (
     BooleanSelector,
     EntitySelector,
@@ -24,9 +33,10 @@ from homeassistant.helpers.selector import (
     TextSelectorConfig,
     TextSelectorType,
 )
+from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 import probatio
 
-from .client import BmcInfo, IpmiAuthError, IpmiClient, IpmiError
+from .client import BmcInfo, IpmiAuthError, IpmiClient, IpmiError, probe_guid
 from .const import (
     CONF_ASSET_TAG,
     CONF_BMC_URL,
@@ -114,18 +124,18 @@ OPTIONS_SCHEMA = probatio.Schema(
 )
 
 
-async def _check(hass: Any, data: Mapping[str, Any]) -> tuple[BmcInfo | None, dict[str, str]]:
+async def _check(data: Mapping[str, Any]) -> tuple[BmcInfo | None, dict[str, str]]:
     """Log in with `data` and read the BMC's details; returns them, or the form errors."""
     client = IpmiClient(data[CONF_HOST], int(data[CONF_PORT]), data[CONF_USERNAME], data[CONF_PASSWORD])
     try:
-        return await hass.async_add_executor_job(client.read_info), {}
+        return await client.read_info(), {}
     except IpmiAuthError:
         return None, {"base": "invalid_auth"}
     except IpmiError as error:
         LOGGER.debug("Can't connect to %s: %s", data[CONF_HOST], error)
         return None, {"base": "cannot_connect"}
     finally:
-        await hass.async_add_executor_job(client.close)
+        await client.close()
 
 
 def _clean(user_input: Mapping[str, Any]) -> dict[str, Any]:
@@ -136,6 +146,15 @@ def _clean(user_input: Mapping[str, Any]) -> dict[str, Any]:
     if CONF_PORT in cleaned:
         cleaned[CONF_PORT] = int(cleaned[CONF_PORT])
     return cleaned
+
+
+def _is_ip(host: str) -> bool:
+    """Whether `host` is an IP address (which discovery may update) rather than a name (which it leaves alone)."""
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
 
 
 def _title(info: BmcInfo, host: str) -> str:
@@ -151,12 +170,25 @@ class IpmiConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
     MINOR_VERSION = 1
 
+    def __init__(self) -> None:
+        """A new flow."""
+        self._host = ""  # the BMC that discovery found
+
+    def _follow_address(self, entry: ConfigEntry[Any], host: str) -> None:
+        """A known server's BMC answered at `host`: store the new address if the entry has an IP address (a host
+        name is left alone, it may resolve differently from here), then end this flow."""
+        if entry.source != SOURCE_IGNORE and _is_ip(entry.data[CONF_HOST]) and entry.data[CONF_HOST] != host:
+            self.hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_HOST: host})
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        raise AbortFlow("already_configured")
+
+    @override
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the BMC's address and login, and check them."""
         errors: dict[str, str] = {}
         if user_input is not None:
             data = _clean(user_input)
-            info, errors = await _check(self.hass, data)
+            info, errors = await _check(data)
             if info is not None:
                 await self.async_set_unique_id(info.unique_id or data[CONF_HOST])
                 # The same server at a new address: update the address instead of adding it twice.
@@ -165,6 +197,50 @@ class IpmiConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="user", data_schema=self.add_suggested_values_to_schema(USER_SCHEMA, user_input), errors=errors
         )
+
+    @override
+    async def async_step_integration_discovery(self, discovery_info: dict[str, Any]) -> ConfigFlowResult:
+        """discovery.py found a BMC: ask it for its GUID (no login needed), skip it if it's already set up."""
+        host = self._host = discovery_info[CONF_HOST]
+        self._async_abort_entries_match({CONF_HOST: host})
+        try:
+            guid = await probe_guid(host, DEFAULT_PORT)
+        except IpmiError:
+            return self.async_abort(reason="cannot_connect")
+        # Without a GUID (blank on some boards) the address stands in until the login reads the MAC address.
+        await self.async_set_unique_id(guid or f"host-{host}")
+        if guid is not None and (entry := self.hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, guid)):
+            self._follow_address(entry, host)
+        self._abort_if_unique_id_configured()
+        self.context["title_placeholders"] = {"host": host}
+        return await self.async_step_discovery_confirm()
+
+    async def async_step_discovery_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask for the login of the BMC discovery found."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            data = {CONF_HOST: self._host, CONF_PORT: DEFAULT_PORT, **user_input}
+            info, errors = await _check(data)
+            if info is not None:
+                await self.async_set_unique_id(info.unique_id or self._host, raise_on_progress=False)
+                self._abort_if_unique_id_configured(updates={CONF_HOST: self._host})
+                return self.async_create_entry(title=_title(info, self._host), data=data)
+        return self.async_show_form(
+            step_id="discovery_confirm",
+            data_schema=self.add_suggested_values_to_schema(REAUTH_SCHEMA, user_input),
+            description_placeholders={"host": self._host},
+            errors=errors,
+        )
+
+    @override
+    async def async_step_dhcp(self, discovery_info: DhcpServiceInfo) -> ConfigFlowResult:
+        """Home Assistant saw a known BMC (by its MAC address) take an address from DHCP: follow it there."""
+        registry = dr.async_get(self.hass)
+        mac = dr.format_mac(discovery_info.macaddress)
+        for entry in self._async_current_entries(include_ignore=False):
+            if registry.async_get_device_by_connection((dr.CONNECTION_NETWORK_MAC, mac), entry.entry_id):
+                self._follow_address(entry, discovery_info.ip)
+        return self.async_abort(reason="unknown_device")
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
         """The BMC refused the stored login: ask for it again."""
@@ -176,7 +252,7 @@ class IpmiConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             data = {**entry.data, **user_input}
-            info, errors = await _check(self.hass, data)
+            info, errors = await _check(data)
             if info is not None:
                 await self.async_set_unique_id(info.unique_id or data[CONF_HOST])
                 self._abort_if_unique_id_mismatch(reason="wrong_server")
@@ -195,7 +271,7 @@ class IpmiConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             data = _clean(user_input)
-            info, errors = await _check(self.hass, data)
+            info, errors = await _check(data)
             if info is not None:
                 await self.async_set_unique_id(info.unique_id or data[CONF_HOST])
                 self._abort_if_unique_id_mismatch(reason="wrong_server")
@@ -207,6 +283,7 @@ class IpmiConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
+    @override
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: IpmiConfigEntry) -> IpmiOptionsFlow:

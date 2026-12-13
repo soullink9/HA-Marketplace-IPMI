@@ -1,8 +1,8 @@
 """Reads the BMC once per update and shares the result with every entity, and runs the entities' commands."""
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import timedelta
-from typing import Any
+from typing import Any, override
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST
@@ -45,12 +45,13 @@ class IpmiCoordinator(DataUpdateCoordinator[BmcData]):
         # Called with each new event log entry (the Event log entity listens).
         self.sel_listeners: list[Callable[[dict[str, Any]], None]] = []
 
+    @override
     async def _async_update_data(self) -> BmcData:
-        """Read everything from the BMC (in the executor: pyghmi blocks)."""
+        """Read everything from the BMC."""
         now = dt_util.utcnow()
         slow = self._last_slow_read is None or now - self._last_slow_read >= SLOW_INTERVAL
         try:
-            data = await self.hass.async_add_executor_job(self.client.read, slow)
+            data = await self.client.read(slow)
         except IpmiAuthError as error:
             # Home Assistant asks for the password again (the reauth step of the config flow).
             raise ConfigEntryAuthFailed(
@@ -70,14 +71,14 @@ class IpmiCoordinator(DataUpdateCoordinator[BmcData]):
                     listener(event)
         return data
 
-    async def async_run(self, func: Callable[..., Any], *args: Any, follow_power: bool = False) -> None:
+    async def async_run(self, func: Callable[..., Awaitable[None]], *args: Any, follow_power: bool = False) -> None:
         """Run a command on the BMC, then read it again so the entities show the result.
 
         A power command takes a few seconds to show in the power state, so `follow_power` reads again after
         POWER_REFRESH_DELAY seconds as well.
         """
         try:
-            await self.hass.async_add_executor_job(func, *args)
+            await func(*args)
         except IpmiError as error:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,

@@ -1,5 +1,5 @@
-# Runs every check on each push and pull request, on your own Gitea runner: lint, the tests, the frontend tests and
-# building the release zip (scripts/install.sh and scripts/check.sh, the same scripts GitHub's CI runs).
+# Runs every check on each push and pull request, on your own Gitea runner: lint, the tests, the frontend tests,
+# building the release zip, and mypy's type check (scripts/install.sh and scripts/check.sh, the same scripts GitHub's CI runs).
 #
 # It uses no actions: actions/checkout, setup-python and the like are downloaded from GitHub, so a GitHub outage
 # would stop every run. Instead each job runs in a plain image from Docker Hub, pinned by digest, and gets the code
@@ -61,3 +61,28 @@ jobs:
 
       - name: Lint, tests, frontend tests, and build ipmi.zip
         run: scripts/check.sh all
+
+  types:
+    # mypy against the newest Home Assistant, in its own container (the tests' Home Assistant is older)
+    runs-on: ubuntu-latest
+    container:
+      image: python:3.14-trixie@sha256:66092eb6ee511638a8923191cfb9e508740ab7c40c2b38e34e00d3b890ff2947
+    steps:
+      - name: Get the code
+        env:
+          TOKEN: ${{ secrets.GITEA_TOKEN }}
+        run: |
+          git init -q .
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          repo="${GITEA_INTERNAL_URL:-$GITHUB_SERVER_URL}/$GITHUB_REPOSITORY.git"
+          # the exact commit that started the run; its branch or pull request as a fallback
+          git -c http.extraHeader="Authorization: Basic $auth" fetch -q --depth 1 "$repo" "$GITHUB_SHA" ||
+            git -c http.extraHeader="Authorization: Basic $auth" fetch -q --depth 1 "$repo" "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='Testing %h %s'
+
+      - name: Install mypy and Home Assistant
+        run: scripts/install.sh types
+
+      - name: Strict typing (mypy)
+        run: scripts/check.sh types

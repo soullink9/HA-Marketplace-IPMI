@@ -13,10 +13,11 @@ Or just `pytest`, or `pytest tests/test_sensor.py`. `requirements_test.txt` says
 
 | File | What it checks |
 |---|---|
-| `conftest.py` | Not a test: custom integrations on, pyghmi pointed at the fake BMCs, a set-up X570D4U-2L2T |
-| `fake_bmc.py` | Not a test: the fake BMCs (an X570D4U-2L2T on BMC 1.35.00, and a generic IPMI 2.0 board) |
-| `test_init.py` | Setup and unload (logging out), an unreachable BMC (retried), a refused login (reauthentication), a BMC that stops answering, the Configure form's groups |
+| `conftest.py` | Not a test: custom integrations on, sessions pointed at the fake BMCs, discovery's ping finding nothing (unless a test adds a BMC), a set-up X570D4U-2L2T |
+| `fake_bmc.py` | Not a test: the fake BMCs (an X570D4U-2L2T on BMC 1.35.00, and a generic IPMI 2.0 board), answering the IPMI commands byte for byte |
+| `test_init.py` | Setup and unload (logging out), an unreachable BMC (retried), a refused login (reauthentication), a BMC that stops answering, the Configure form's groups, the repair issue for a user below Administrator |
 | `test_config_flow.py` | Adding a server and every error, the same server twice or at a new address, reauthentication, reconfigure (and refusing another server), the Configure form's errors |
+| `test_discovery.py` | The hourly scan offering what answers, adding a found server (with or without a GUID), skipping known and ignored servers, following a BMC to a new IP (scan and DHCP) but not replacing a host name |
 | `test_sensor.py` | The BMC's sensors with units and limits, health, power and energy, a powered-off server, another make (DCMI, a failed PSU, CFM) |
 | `test_binary_sensor.py` | Powered on, Problem, chassis intrusion and the state sensors |
 | `test_button.py` | Shut down, a refused power cycle with the BMC's reason, Clear event log |
@@ -28,7 +29,8 @@ Or just `pytest`, or `pytest tests/test_sensor.py`. `requirements_test.txt` says
 | `test_diagnostics.py` | Diagnostics have the readings, and nothing in `TO_REDACT` survives |
 | `test_dashboard.py` | The Home Lab dashboard's model, hidden entities, its per-server settings, the websocket command |
 | `test_client.py` | The BMC client: reading both boards, the event log, ASRock fan control (scale, steps, the 20 % floor), power and chassis commands, limits, wrong logins, a BMC that disappears |
-| `test_pyghmi.py` | The client with the real pyghmi against pyghmi's own test BMC, in separate processes on 127.0.0.1: logging in again right after a logout |
+| `test_decoders.py` | Sensor records (full, compact, shared), conversions and readings, thresholds, event log entries (threshold, discrete, OEM), FRU headers, the state tables |
+| `test_rmcp.py` | The RMCP+ session against pyghmi's test BMC (a separate process on 127.0.0.1, both cipher suites, a wrong password), against a strict in-process BMC (fallbacks, refusals, a bad RAKP 4, a lost reply), the packet helpers, and the presence ping |
 | `test_strings.py` | Every entity has a name and icon, every option and error has text, nothing unused, no URL in translations; the manifest; no remote images in the docs (except the README's two badges); the dashboard's files load nothing from other sites |
 | `test_release.py` | The release scripts (against a fake Gitea), the date version and tag pattern, the minimum Home Assistant everywhere, the workflows' rules, pinning, and no telemetry |
 | `frontend/ipmi-helpers.test.mjs` | The dashboard's formatting and status helpers |

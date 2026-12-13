@@ -20,9 +20,35 @@ known-first-party = ["custom_components", "ipmi"]
 combine-as-imports = true
 
 [tool.ruff.lint.per-file-ignores]
-# Tests favour short, direct code. fake_bmc.py mirrors pyghmi's own classes and packs its sensor tables densely
+# Tests favour short, direct code. fake_bmc.py packs its sensor tables densely
 # (E702, E741); test_release.py imports scripts/ after putting it on the path (E402).
 "tests/*.py" = ["D1", "E402", "E702", "E731", "E741", "C408", "SIM102", "SIM105", "SIM113", "SIM117"]
+
+# Strict typing, the settings Home Assistant core uses for an integration on its strict-typing list (core's mypy.ini),
+# and the quality scale's strict-typing rule asks for. Checks the integration, not the tests.
+[tool.mypy]
+python_version = "3.14"
+files = ["custom_components/ipmi"]
+show_error_codes = true
+follow_imports = "normal"
+local_partial_types = true
+strict_equality = true
+strict_bytes = true
+no_implicit_optional = true
+warn_incomplete_stub = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+enable_error_code = ["deprecated", "explicit-override", "ignore-without-code", "redundant-self", "truthy-bool", "truthy-iterable"]
+disable_error_code = ["annotation-unchecked", "import-not-found", "import-untyped"]
+check_untyped_defs = true
+disallow_any_generics = true
+disallow_incomplete_defs = true
+disallow_subclassing_any = true
+disallow_untyped_calls = true
+disallow_untyped_decorators = true
+disallow_untyped_defs = true
+warn_return_any = true
+warn_unreachable = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

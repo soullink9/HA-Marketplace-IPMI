@@ -5,20 +5,20 @@ from conftest import PREFIX, set_options, state
 import fake_bmc
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.ipmi.const import DEFAULT_GROUPS
+from custom_components.ipmi.const import DEFAULT_GROUPS, DOMAIN
 
 
 async def test_setup_and_unload(hass: HomeAssistant, loaded: MockConfigEntry, bmc: fake_bmc.FakeBmc) -> None:
     """The entry loads, its entities appear, and unloading logs out of the BMC."""
     assert loaded.state is ConfigEntryState.LOADED
     assert state(hass, f"binary_sensor.{PREFIX}_powered_on") == "on"
-    session = loaded.runtime_data.client._command.ipmi_session  # noqa: SLF001
+    session = loaded.runtime_data.client._session  # noqa: SLF001
     assert await hass.config_entries.async_unload(loaded.entry_id)
     assert loaded.state is ConfigEntryState.NOT_LOADED
-    assert session.logged_out, "logged out of the BMC"
+    assert session.closed, "logged out of the BMC"
 
 
 async def test_bmc_unreachable(hass: HomeAssistant, bmc: fake_bmc.FakeBmc, entry: MockConfigEntry) -> None:
@@ -41,7 +41,7 @@ async def test_login_refused(hass: HomeAssistant, bmc: fake_bmc.FakeBmc, entry: 
 async def test_update_failure(hass: HomeAssistant, loaded: MockConfigEntry, bmc: fake_bmc.FakeBmc) -> None:
     """A BMC that stops answering makes the entities unavailable, and they come back with it."""
     bmc.reachable = False
-    loaded.runtime_data.client._drop_session()  # noqa: SLF001
+    await loaded.runtime_data.client._drop_session()  # noqa: SLF001
     await loaded.runtime_data.async_refresh()
     await hass.async_block_till_done()
     assert state(hass, f"sensor.{PREFIX}_cpu_temp") == "unavailable"
@@ -68,3 +68,28 @@ async def test_groups(hass: HomeAssistant, loaded: MockConfigEntry) -> None:
     await set_options(hass, loaded, {"groups": [*groups, "temperatures"]})
     assert state(hass, f"sensor.{PREFIX}_cpu_temp") == "47.0"
     assert state(hass, f"select.{PREFIX}_fan_mode") is None
+
+
+async def test_low_privilege_issue(hass: HomeAssistant, bmc: fake_bmc.FakeBmc, entry: MockConfigEntry) -> None:
+    """A user the BMC gives only the Operator role raises a repair issue; it goes once the user is an Administrator,
+    and with the server."""
+    bmc.privilege = 3
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    issue_id = f"low_privilege_{entry.entry_id}"
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+    assert issue is not None and issue.translation_key == "low_privilege"
+    assert issue.translation_placeholders == {"name": entry.title, "username": "admin", "role": "Operator"}
+
+    bmc.privilege = 4
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+    bmc.privilege = 2
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None

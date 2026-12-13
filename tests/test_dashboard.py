@@ -1,6 +1,7 @@
 """The Home Lab dashboard's model (what the cards are told to show) and its per-server settings."""
 
 from conftest import PREFIX, set_options
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -67,3 +68,63 @@ async def test_websocket(hass: HomeAssistant, loaded: MockConfigEntry, hass_ws_c
     reply = await client.receive_json()
     assert reply["success"], reply
     assert reply["result"]["servers"][0]["entities"]["cpu_temp"] == f"sensor.{PREFIX}_cpu_temp"
+
+
+async def test_websocket_settings(hass: HomeAssistant, loaded: MockConfigEntry, hass_ws_client) -> None:
+    """The cards record that they made the dashboard, and save (or clear) a TrueNAS web address."""
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": f"{DOMAIN}/dashboard/created", "url_path": "homelab"})
+    assert (await client.receive_json())["result"] == {"created": True}
+    assert dashboard.dashboard_model(hass)["created"]
+
+    url = {"type": f"{DOMAIN}/dashboard/truenas_url", "entry_id": "nas"}
+    await client.send_json_auto_id({**url, "url": "ftp://nas"})
+    reply = await client.receive_json()
+    assert not reply["success"] and reply["error"]["code"] == "invalid_format"
+    await client.send_json_auto_id({**url, "url": " https://nas.lan "})
+    assert (await client.receive_json())["result"] == {"url": "https://nas.lan"}
+    await client.send_json_auto_id({**url, "url": ""})
+    assert (await client.receive_json())["result"] == {"url": None}
+
+
+async def test_truenas_apps(hass: HomeAssistant, loaded: MockConfigEntry) -> None:
+    """TrueNAS Apps' apps, pools and system entities, read from its entities' unique IDs."""
+    nas = MockConfigEntry(domain=dashboard.TRUENAS, title="NAS", data={"host": "nas.lan"})
+    nas.add_to_hass(hass)
+    nas.mock_state(hass, ConfigEntryState.LOADED)
+    devices, entities = dr.async_get(hass), er.async_get(hass)
+    system = devices.async_get_or_create(config_entry_id=nas.entry_id, identifiers={(dashboard.TRUENAS, nas.entry_id)})
+    app = devices.async_get_or_create(
+        config_entry_id=nas.entry_id, identifiers={(dashboard.TRUENAS, f"{nas.entry_id}_plex")}, name="Plex"
+    )
+
+    def add(key: str, device: dr.DeviceEntry, domain: str = "sensor") -> str:
+        item = entities.async_get_or_create(
+            domain, dashboard.TRUENAS, f"{nas.entry_id}_{key}", config_entry=nas, device_id=device.id
+        )
+        return item.entity_id
+
+    status = add("plex_status", app)
+    add("plex_unknown", app)
+    cpu = add("cpu", system)
+    add("pool_tank", system)
+    add("interface_eno1_rx", system)
+    model = dashboard.dashboard_model(hass)["truenas"]
+    assert len(model) == 1 and model[0]["web_url"] == "https://nas.lan"
+    assert model[0]["apps"][0]["name"] == "Plex" and model[0]["apps"][0]["status"] == status
+    assert model[0]["system"]["cpu"] == cpu
+    assert model[0]["system"]["pools"][0]["name"] == "tank"
+    assert model[0]["system"]["interfaces"][0]["name"] == "eno1_rx"
+    assert not model[0]["has_logs"]
+
+    for item in er.async_entries_for_config_entry(entities, nas.entry_id):
+        entities.async_remove(item.entity_id)
+    assert dashboard.dashboard_model(hass)["truenas"] == [], "nothing to show"
+
+
+async def test_server_without_device(hass: HomeAssistant, loaded: MockConfigEntry) -> None:
+    """A server whose device was removed isn't shown."""
+    devices = dr.async_get(hass)
+    for device in dr.async_entries_for_config_entry(devices, loaded.entry_id):
+        devices.async_remove_device(device.id)
+    assert dashboard.dashboard_model(hass)["servers"] == []

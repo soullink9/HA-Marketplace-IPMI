@@ -1,0 +1,4 @@
+# What mypy (scripts/check.sh types) checks the integration against: the newest Home Assistant, which the
+# integration targets. It isn't the tests' Home Assistant (requirements_test.txt), whose pytest plugin lags behind, so
+# the type check installs into an environment of its own. Install with: python -m pip install -r requirements_types.txt
+homeassistant==2026.12.2

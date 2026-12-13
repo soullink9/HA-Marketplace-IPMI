@@ -1,5 +1,7 @@
 """Selects: power restore policy, next boot device, and (ASRock Rack, with fan control allowed) the fan mode."""
 
+from typing import Any, override
+
 from homeassistant.components.select import SelectEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
@@ -43,11 +45,13 @@ class RestorePolicySelect(IpmiEntity, SelectEntity):
         """The power restore policy select."""
         super().__init__(coordinator, "power_restore_policy")
 
+    @override
     @property
     def current_option(self) -> str | None:
         """The policy the BMC reports."""
         return self.coordinator.data.chassis.restore_policy
 
+    @override
     async def async_select_option(self, option: str) -> None:
         """Set the policy."""
         await self.coordinator.async_run(self.coordinator.client.set_restore_policy, option)
@@ -66,16 +70,19 @@ class BootDeviceSelect(IpmiEntity, SelectEntity):
         """The next boot device select."""
         super().__init__(coordinator, "boot_device")
 
+    @override
     @property
     def current_option(self) -> str | None:
         """The override the BMC holds now."""
         return self.coordinator.data.boot_device
 
+    @override
     @property
-    def extra_state_attributes(self) -> dict:
+    def extra_state_attributes(self) -> dict[str, Any]:
         """Whether the BIOS keeps the override beyond the next boot."""
         return {"persistent": self.coordinator.data.boot_persistent}
 
+    @override
     async def async_select_option(self, option: str) -> None:
         """Boot from `option` next time."""
         await self.coordinator.async_run(self.coordinator.client.set_boot_device, option)
@@ -94,11 +101,13 @@ class FanModeSelect(IpmiEntity, SelectEntity):
         """The fan mode select."""
         super().__init__(coordinator, "fan_mode")
 
+    @override
     @property
     def available(self) -> bool:
         """Available while the fans can be read."""
         return super().available and self.coordinator.data.fans is not None
 
+    @override
     @property
     def current_option(self) -> str | None:
         """The mode, or unknown when the BMC can't report it and it hasn't been set since starting."""
@@ -107,6 +116,7 @@ class FanModeSelect(IpmiEntity, SelectEntity):
             return None
         return "manual" if fans.manual else "auto"
 
+    @override
     async def async_select_option(self, option: str) -> None:
         """Switch the fans to auto or manual."""
         client = self.coordinator.client

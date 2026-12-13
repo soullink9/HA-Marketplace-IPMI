@@ -31,7 +31,10 @@ boards. Built for home labs: it was made for, and tested with, an ASRock Rack X5
 - **A Home Lab dashboard**, created for you (admins only): every server at a glance, a tab per server, and your
   TrueNAS apps when [TrueNAS Apps](https://github.com/soullink9/HA-Marketplace-TrueNAS-Apps) is set up. It follows
   your light or dark theme and loads nothing from the internet.
-- Setup and settings are done entirely in the UI, with no YAML, API keys or extra packages.
+- **Finds your servers**: BMCs on your network show up under Discovered, and a server whose BMC gets a new address
+  from DHCP is followed there.
+- Setup and settings are done entirely in the UI, with no YAML, API keys or extra packages: the integration talks
+  IPMI itself, with nothing to install.
 
 Each server appears as a device named after its board, with every entity on it, ready for dashboards, automations
 and notifications. Choose which groups of entities to show in **Configure**. This is a hobby project: commands go
@@ -39,6 +42,15 @@ straight to your servers' BMCs, so try the power buttons and fan control on a se
 does no harm before you rely on them.
 
 ![The Home Lab dashboard](docs/images/dashboard-overview.png)
+
+## Supported devices
+
+Any server whose BMC speaks IPMI 2.0 over the network (RMCP+, cipher suite 17 or 3): ASRock Rack, Supermicro, Dell
+iDRAC, HPE iLO, Lenovo XClarity, Gigabyte, Tyan and most other server boards, with the BMC's sensors, event log,
+chassis and power controls, boot device and DCMI power reading where the board has them. ASRock Rack boards also get
+fan control. Tested on an ASRock Rack X570D4U-2L2T (BMC 1.35.00); other boards are expected to work from the IPMI
+specification, but haven't been tried. [Troubleshooting](docs/Troubleshooting.md#known-limitations) lists what isn't
+supported.
 
 ## Install
 
@@ -85,8 +97,9 @@ The [Development](docs/Development.md) page explains where things live and how i
 
 ## Credits
 
-This project talks to BMCs with **[pyghmi](https://opendev.org/x/pyghmi)**, OpenStack's IPMI library, licensed under
-the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The Home Lab dashboard's built-in app categories
+The integration talks to BMCs with its own IPMI code, written for this project from the IPMI 2.0 specification. Its
+tests check that code against the test BMC of **[pyghmi](https://opendev.org/x/pyghmi)**, OpenStack's IPMI library
+(Apache License 2.0), which earlier versions used. The Home Lab dashboard's built-in app categories
 include the app names and sections of the **[awesome-selfhosted](https://github.com/awesome-selfhosted/awesome-selfhosted)**
 list, licensed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
 

@@ -17,6 +17,18 @@
           "password": "The BMC user's password."
         }
       },
+      "discovery_confirm": {
+        "title": "Add the server found at {host}",
+        "description": "Home Assistant found a BMC (an IPMI management controller) at {host}. Log in to it to add the server.",
+        "data": {
+          "username": "User name",
+          "password": "Password"
+        },
+        "data_description": {
+          "username": "A BMC user with the Administrator role can use every control. An Operator can use the power controls; a User can only read.",
+          "password": "The BMC user's password."
+        }
+      },
       "reauth_confirm": {
         "title": "Log in to the BMC again",
         "description": "The BMC at {host} turned down the saved user name or password.",
@@ -45,10 +57,13 @@
     },
     "abort": {
       "already_configured": "This server is already set up. If its BMC moved to a new address, the address has been updated.",
+      "cannot_connect": "The BMC stopped answering. Add it by its address instead.",
       "reauth_successful": "Logged in again.",
       "reconfigure_successful": "Saved.",
+      "unknown_device": "That device isn't a server set up in IPMI.",
       "wrong_server": "That BMC belongs to a different server than this entry."
-    }
+    },
+    "flow_title": "{host}"
   },
   "options": {
     "step": {
@@ -283,6 +298,12 @@
     },
     "command_failed": {
       "message": "The BMC didn't carry out the command: {error}"
+    }
+  },
+  "issues": {
+    "low_privilege": {
+      "title": "{name}: the BMC user can't use every control",
+      "description": "The BMC gave the user {username} the {role} role, so the controls that need the Administrator role will fail (which ones depends on the BMC; often the fan controls and resetting the BMC). Give the user the Administrator role in the BMC's web interface, or log in as another user from the server's ⋮ menu → Reconfigure."
     }
   }
 }

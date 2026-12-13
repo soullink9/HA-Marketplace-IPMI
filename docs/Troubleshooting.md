@@ -9,7 +9,18 @@
 **"The BMC turned down the user name or password"**
 - Check the user exists on the BMC and is allowed IPMI (on some BMCs, "IPMI messaging" or "LAN" access per user).
 - BMCs limit user names to 16 characters and passwords to 16 or 20.
-- A BMC with a Kg key (BMC key) set isn't supported yet.
+- A BMC with a Kg key (BMC key) set isn't supported (see Known limitations).
+
+**A repair says the BMC user can't use every control**: the BMC gave the user the Operator or User role. The
+integration logs in with the highest role the BMC allows that user, and still reads everything; give the user the
+Administrator role on the BMC (or log in as another user with **⋮ → Reconfigure**), then reload the entry.
+
+**A server isn't discovered**
+- Discovery pings each local network's broadcast address, so a BMC on another subnet or VLAN won't hear it: add it
+  by its address instead.
+- Some BMCs don't answer the ping (ASF presence ping) at all, or only once IPMI over LAN is on.
+- A BMC you chose to **Ignore** stays hidden: show the ignored entries on **Devices & services** (the filter menu)
+  and stop ignoring it to add it after all.
 
 **Everything goes unavailable now and then**
 - BMCs can be slow and occasionally miss a reply; Home Assistant retries at the next update. Raise **Update every**
@@ -43,3 +54,15 @@ logger:
 
 When reporting a problem, attach **Download diagnostics** from the server's device page (⋮ menu). It leaves out the
 login, addresses and serial numbers.
+
+## Known limitations
+
+- **IPMI 2.0 only**, with cipher suite 17 (HMAC-SHA256, AES) or 3 (HMAC-SHA1, AES). BMCs that only speak IPMI 1.5,
+  or that only allow cipher suites without encryption, can't be added.
+- **No Kg (BMC key).** A BMC that requires one for logins can't be added.
+- **Sensors on the BMC itself only.** Sensors that other controllers own (satellite controllers, some add-in cards)
+  aren't read; OEM sensor types are shown with their raw state bits.
+- **Fan control on ASRock Rack boards only**, using ASRock's commands; other makes show fan speeds but no controls.
+- **Discovery covers the local networks** Home Assistant is on, on port 623.
+- **Readings only as fresh as the update interval.** BMC sensors update every few seconds at best, and a BMC
+  answers one request at a time, so very short intervals don't add detail.

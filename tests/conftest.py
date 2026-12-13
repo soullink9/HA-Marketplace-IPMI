@@ -1,14 +1,14 @@
-"""Shared fixtures: custom integrations on, pyghmi pointed at the fake BMCs, and a server set up the way Home
-Assistant sets one up (a config entry added, then set up through the config entries manager)."""
+"""Shared fixtures: custom integrations on, the client's sessions pointed at the fake BMCs, and a server set up the way
+Home Assistant sets one up (a config entry added, then set up through the config entries manager)."""
 
 from collections.abc import Iterator
 
 import fake_bmc
 from homeassistant.core import HomeAssistant
-from pyghmi.ipmi import command as ipmi_command, fru as ipmi_fru
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.ipmi import client as ipmi_client, discovery
 from custom_components.ipmi.const import DEFAULT_GROUPS, DOMAIN
 
 # Soul's board as the config flow stores it; entity IDs start with the device's name, "X570D4U-2L2T (192.0.2.20)"
@@ -23,15 +23,26 @@ def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
 
 
 @pytest.fixture(autouse=True)
-def fake_pyghmi(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Send every pyghmi login and command to the fake BMCs instead of the network (test_pyghmi.py uses the real
-    pyghmi in a separate process, so this doesn't reach it)."""
-    monkeypatch.setattr(ipmi_command, "Command", fake_bmc.Command)
-    monkeypatch.setattr(ipmi_fru, "FRU", fake_bmc.FRU)
+def fake_sessions(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Send every login and command to the fake BMCs instead of the network (test_rmcp.py tests the real session
+    against a BMC on 127.0.0.1)."""
+    monkeypatch.setattr(ipmi_client, "RmcpSession", fake_bmc.FakeSession)
     fake_bmc.BMCS.clear()
-    fake_bmc.FakeSession.initting_sessions.clear()
     yield
     fake_bmc.BMCS.clear()
+
+
+@pytest.fixture(autouse=True)
+def found_bmcs(monkeypatch: pytest.MonkeyPatch) -> set[str]:
+    """What discovery's network ping finds (nothing unless a test adds addresses); the ping itself is tested in
+    test_rmcp.py."""
+    found: set[str] = set()
+
+    async def find_bmcs(addresses: list[str], port: int = 623, wait: float = 2.0) -> set[str]:
+        return set(found)
+
+    monkeypatch.setattr(discovery, "find_bmcs", find_bmcs)
+    return found
 
 
 @pytest.fixture(autouse=True)

@@ -240,8 +240,8 @@ def server_model(hass: HomeAssistant, entry: Any) -> dict[str, Any] | None:
             lists["fan_duty"].append({"entity_id": item.entity_id, "name": f"FAN{key.rsplit('_', 1)[1]}"})
         elif key in FIXED.get(item.domain, ()):
             fixed[key] = item.entity_id
-    for listed in lists.values():
-        listed.sort(key=lambda item: _natural(item["name"]))
+    for entities in lists.values():
+        entities.sort(key=lambda item: _natural(item["name"]))
 
     temperatures = lists["temperatures"]
     cpu = next((t for t in temperatures if CPU_NAMES.search(t["name"])), None)
@@ -315,7 +315,7 @@ def truenas_model(hass: HomeAssistant, entry: Any) -> dict[str, Any] | None:
         key = item.unique_id.removeprefix(prefix)
         device = devices.async_get(item.device_id) if item.device_id else None
         app_id = next((i[1] for i in device.identifiers if i[0] == TRUENAS), None) if device else None
-        if app_id and app_id != entry.entry_id:  # an app's device: <entry id>_<app>
+        if device and app_id and app_id != entry.entry_id:  # an app's device: <entry id>_<app>
             app = app_id.removeprefix(prefix)
             kind = key.removeprefix(f"{app}_")
             if kind in APP_KINDS:

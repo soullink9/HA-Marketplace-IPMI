@@ -24,8 +24,7 @@ Download `ipmi.zip` from the latest release, unzip it into `/config/custom_compo
 `/config/custom_components/ipmi/manifest.json`), and restart Home Assistant. To update, replace the whole folder with
 the new version and restart.
 
-Home Assistant installs the one library it needs, [pyghmi](https://opendev.org/x/pyghmi), the first time you add a
-server.
+There's nothing else to install: the integration talks IPMI itself.
 
 ## 2. Get the BMC ready
 
@@ -61,6 +60,16 @@ address, for example **X570D4U-2L2T (192.168.1.20)**. Repeat for each server.
 Each server is recognised by its system GUID: adding the same server again only updates its address. If the
 password changes, Home Assistant asks for the new one; to change the address or user, use **⋮ → Reconfigure** on the
 integration entry.
+
+**Found for you.** Once Home Assistant has started, and every hour after, the integration sends an IPMI presence
+ping to your local networks. Each BMC that answers shows up under **Settings → Devices & services → Discovered**:
+choose **Add** and enter its user name and password (port 623 is assumed; add a BMC on another port by hand). Choose
+**Ignore** to stop seeing one. A server you've already added isn't offered again; if its BMC answers at a new IP
+address (or Home Assistant sees it take one from DHCP), the entry follows it there. An entry set up with a host name
+keeps the name.
+
+**Use an Administrator.** If the BMC gives the user a lower role, the server still works, and a repair under
+**Settings → System → Repairs** says which controls won't.
 
 Next: [Settings](Settings.md) to choose what each server shows.
 

@@ -8,23 +8,30 @@ This page explains how the code fits together. How to check a change and how to 
 ```text
 README.md                 the front page; CHANGELOG.md, CONTRIBUTING.md, SECURITY.md, CODE_OF_CONDUCT.md beside it
 hacs.json                 the Marketplace's file: name and minimum Home Assistant
-pyproject.toml            ruff and pytest settings
-requirements-ci.txt       ruff, pinned by version and hash
+pyproject.toml            ruff, pytest and mypy settings
+requirements-ci.txt       ruff and mypy, pinned by version and hash
 requirements_test.txt     the test dependencies, pinned exactly
+requirements_types.txt    the Home Assistant mypy checks against (the newest)
 docs/                     every other page; docs/images/ has the logo, screenshots and icon.svg (the icon's source)
 scripts/                  install.sh and check.sh (what CI runs), and the release helpers
 .gitea/workflows/         tests and releases on Gitea, the main copy (no GitHub needed)
 .github/workflows/        GitHub's checks (CI with hassfest, the Marketplace's Validate) and its copy of each release
 tests/                    pytest with a real Home Assistant, plus tests/frontend/ for the dashboard (see Testing)
 custom_components/ipmi/
-├── __init__.py                 setup and unload
-├── manifest.json               metadata, the pyghmi requirement and the version number
+├── __init__.py                 setup and unload, the low-privilege repair issue
+├── manifest.json               metadata (no requirements), the DHCP matcher and the version number
+├── quality_scale.yaml          every quality scale rule: done, or why it doesn't apply
 ├── const.py                    option keys, groups, IPMI command numbers, lookup tables
-├── client.py                   talks to the BMC (blocking; runs in the executor) and decodes replies
+├── rmcp.py                     IPMI 2.0 over the network on asyncio: RMCP+ login (RAKP), the session's encryption
+│                               and integrity, retries, and the ASF presence ping discovery uses
+├── client.py                   what to ask the BMC, one session per server, and decoding the replies, with:
+├── sdr.py sel.py fru.py        sensor records and readings, event log entries, FRU (board and product) data
+├── states.py                   the specification's tables: sensor types, units, discrete states and their health
+├── discovery.py                the hourly presence ping that offers BMCs under Discovered
 ├── coordinator.py              one read per update for every entity; runs commands
 ├── entity.py                   base entities, device info, groups, adding entities as they appear
 ├── sensor.py binary_sensor.py button.py switch.py select.py number.py event.py
-├── config_flow.py              setup, reauth, reconfigure, the Configure form
+├── config_flow.py              setup, discovery and DHCP, reauth, reconfigure, the Configure form
 ├── diagnostics.py              Download diagnostics (redacted)
 ├── dashboard.py                the Home Lab dashboard: serves frontend/, its websocket commands and its model
 ├── app_categories.py           the Applications tab's built-in app categories
@@ -37,11 +44,15 @@ custom_components/ipmi/
 
 ## How an update works
 
-1. Every scan interval (30 s by default), `IpmiCoordinator._async_update_data()` runs `IpmiClient.read()` in the
-   executor: pyghmi does blocking network I/O.
-2. `read()` sends, in one session: Get Chassis Status; a reading for every SDR sensor (`get_sensor_data()`);
-   Get SEL Info (and the entries only if the log changed); the boot override; DCMI power; on ASRock Rack boards
-   the fan duty (and mode). Every 10 minutes also power-on hours and the BMC's LAN settings.
+1. Every scan interval (30 s by default), `IpmiCoordinator._async_update_data()` awaits `IpmiClient.read()`. All
+   of it is asyncio on Home Assistant's event loop: `rmcp.py` sends UDP datagrams and waits for the answers (1, 1.5
+   and 2.5 seconds, then gives up), so nothing blocks and nothing runs in the executor.
+2. `read()` sends, in one session: Get Chassis Status; the SDR repository (read again only when Get SDR Repository
+   Info changes), then Get Sensor Reading for each sensor the BMC owns, and its thresholds once a session;
+   Get SEL Info, and only the entries added since the last read; the boot override; DCMI power; on ASRock Rack
+   boards the fan duty (and mode). Every 10 minutes also power-on hours and the BMC's LAN settings.
+   A session idle for more than 45 seconds is replaced before use, since BMCs drop idle sessions after about a
+   minute.
 3. Optional reads go through `_optional()`: a BMC that answers "not supported" (completion codes C1h, C2h, 80h,
    CBh, D3h) isn't asked again; any other failure leaves that value unknown. A BMC that stops answering fails the
    whole update, the session is dropped, and the next update logs in again.
@@ -86,8 +97,12 @@ The quality scale's rules are the checklist for reviews. Where IPMI deliberately
 |---|---|
 | Parallel updates | 0 for the reading platforms; 1 for buttons, switches, selects and numbers, because a BMC session carries one request at a time, so commands are sent one by one |
 | Test coverage | Every config flow path is tested; the BMC is faked (`tests/fake_bmc.py`) rather than recorded, since a recorded IPMI session can't be replayed |
-| Discovery | Not supported: BMCs don't announce themselves on the network in a way Home Assistant can discover |
-| Stale devices | One device per config entry; deleting the entry removes it, so there's nothing to clean up separately |
+| Discovery | BMCs don't announce themselves, so `discovery.py` asks: an ASF presence ping to each local broadcast address hourly. The flow then reads the GUID without a login, so known servers are skipped (or followed to a new IP) without bothering the user. DHCP (`registered_devices`) follows a known BMC's MAC to a new address |
+| Dynamic and stale devices | One device per config entry; deleting the entry removes it, so there's nothing to add or clean up separately |
+| Async dependency, inject websession | No dependency at all (`rmcp.py` is the IPMI library), and no HTTP: IPMI is UDP |
+| Strict typing | mypy with core's strict settings (`pyproject.toml`), against the newest Home Assistant, in CI |
+
+`custom_components/ipmi/quality_scale.yaml` records every rule, and `tests/test_release.py` checks it lists them all.
 
 ## Security trade-offs
 
@@ -109,21 +124,26 @@ scripts/check.sh all                    # ruff, pytest, node --test, and buildin
 The tests run a real Home Assistant (pytest-homeassistant-custom-component) against fake BMCs: `fake_bmc.py` models
 an X570D4U-2L2T on BMC 1.35.00 (its sensors, ASRock's fan commands with the 30 to 63 scale and the 8-step limit, no
 Get Fan Mode) and a generic board (blank GUID, DCMI, a failed PSU). When a real BMC does something the fakes don't,
-add it to the fake and a test for it. `test_pyghmi.py` runs the client with the real pyghmi against pyghmi's own test
-BMC. [tests/README.md](../tests/README.md) lists what each file checks.
+add it to the fake and a test for it. `test_rmcp.py` runs the RMCP+ session against pyghmi's test BMC (an
+independent implementation) and against a strict in-process BMC for the refusals and retries.
+
+```bash
+scripts/install.sh types                # in a separate environment: mypy and the newest Home Assistant
+scripts/check.sh types                  # mypy's strict type check
+``` [tests/README.md](../tests/README.md) lists what each file checks.
 
 ## Tests and releases: the files
 
 | File | What it does |
 |---|---|
-| `scripts/install.sh` | Installs ruff (hashed) and, for the tests, requirements_test.txt and Node |
-| `scripts/check.sh` | ruff, pytest, the frontend tests, and building the zip: every check, the same on Gitea, GitHub and by hand |
+| `scripts/install.sh` | Installs ruff and mypy (hashed) and, for the tests, requirements_test.txt and Node; for the type check, requirements_types.txt |
+| `scripts/check.sh` | ruff, pytest, the frontend tests, building the zip, and (`types`) mypy: every check, the same on Gitea, GitHub and by hand |
 | `scripts/build_package.py` | Builds `dist/ipmi.zip` byte for byte the same every time, then checks it |
 | `scripts/check_package.py` | Checks the zip installs as `custom_components/ipmi/`, at the manifest's version, with the brand icon |
 | `scripts/release_notes.py` | Checks the tag against the manifest and CHANGELOG.md, and writes the release notes |
 | `scripts/publish_gitea_release.py` | Publishes the release on Gitea through its API |
 | `scripts/plan_github_releases.py` | Lists the version tags GitHub has no release for yet |
 | `.gitea/workflows/test.yml`, `release.yml` | Gitea: every check on each push; the release on a version tag |
-| `.github/workflows/ci.yml`, `validate.yml`, `release.yml` | GitHub: ruff, hassfest and the tests; the HACS action; the same releases as Gitea |
+| `.github/workflows/ci.yml`, `validate.yml`, `release.yml` | GitHub: ruff, hassfest, mypy and the tests; the HACS action; the same releases as Gitea |
 
 How to release is in [CONTRIBUTING.md](../CONTRIBUTING.md#releasing).

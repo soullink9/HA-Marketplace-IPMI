@@ -1,26 +1,24 @@
-"""Talks to one BMC over IPMI 2.0 on the network (RMCP+, what ipmitool calls "lanplus"), using pyghmi.
+"""Talks to one BMC over IPMI 2.0 on the network (RMCP+, what ipmitool calls "lanplus"), on asyncio.
 
-Everything here blocks: pyghmi does its own network I/O and waits for each reply, so Home Assistant calls these
-methods in its executor (hass.async_add_executor_job), never in the event loop. A lock keeps the calls to one BMC
-one at a time, because a pyghmi session carries one request and reply at a time.
+rmcp.py does the session (logging in, encryption, signing); this file decides what to ask the BMC and decodes the
+answers, with sdr.py (the sensors), sel.py (the event log) and fru.py (the board's inventory) doing the decoding of
+each. A lock keeps the calls to one BMC one at a time, because a session carries one request and reply at a time.
 
-Most of what's read uses the standard IPMI commands directly (Get Chassis Status, Get SEL Info...), with pyghmi
-for the session, the sensor data records (SDR) and decoding the event log. The commands are in const.py with the
-section of the IPMI 2.0 specification they come from.
+The commands are in const.py with the section of the IPMI 2.0 specification they come from.
 
 ASRock Rack boards also get fan control through ASRock's own (OEM) commands; see docs/ASRock-Rack.md.
 """
 
+import asyncio
+from collections.abc import Awaitable, Callable
+import contextlib
 from dataclasses import dataclass, field
+import ipaddress
 import re
 import struct
-import threading
 import time
-from typing import Any
+from typing import Any, Final, Protocol
 import uuid
-
-from pyghmi import constants as pyghmi_constants, exceptions as pyghmi_exceptions
-from pyghmi.ipmi import command as ipmi_command, fru as ipmi_fru
 
 from .const import (
     ASROCK_FAN_SLOTS,
@@ -38,89 +36,83 @@ from .const import (
     ASROCK_X570_MAX_STEP,
     ASROCK_X570_RAW_MAX,
     ASROCK_X570_RAW_MIN,
+    BMC_OWNER,
     BOOT_DEVICE_NAMES,
     BOOT_DEVICES,
-    CHASSIS_POWER_CYCLE,
+    BOOT_FLAGS_PARAMETER,
+    BOOT_INFO_ACK_PARAMETER,
+    CHASSIS_CONTROLS,
     CMD_CHASSIS_CONTROL,
     CMD_CHASSIS_IDENTIFY,
     CMD_CLEAR_SEL,
     CMD_COLD_RESET,
     CMD_DCMI_GET_POWER_READING,
+    CMD_GET_BOOT_OPTIONS,
+    CMD_GET_CHANNEL_INFO,
     CMD_GET_CHASSIS_STATUS,
     CMD_GET_DEVICE_ID,
+    CMD_GET_FRU_INFO,
+    CMD_GET_LAN_CONFIG,
     CMD_GET_POH_COUNTER,
+    CMD_GET_SDR,
+    CMD_GET_SDR_REPOSITORY_INFO,
+    CMD_GET_SEL_ENTRY,
     CMD_GET_SEL_INFO,
+    CMD_GET_SEL_TIME,
     CMD_GET_SENSOR_READING,
     CMD_GET_SENSOR_THRESHOLDS,
     CMD_GET_SYSTEM_GUID,
     CMD_GET_SYSTEM_INFO,
+    CMD_READ_FRU,
+    CMD_RESERVE_SDR,
     CMD_RESERVE_SEL,
+    CMD_SET_BOOT_OPTIONS,
     CMD_SET_POWER_RESTORE_POLICY,
+    CURRENT_CHANNEL,
     DCMI_GROUP,
     FAN_SENSOR_PATTERN,
     IDENTIFY_STATES,
+    LAN_PARAMETER_IP,
+    LAN_PARAMETER_MAC,
+    LAN_PARAMETER_NETMASK,
     LOGGER,
+    MAX_SDR_RECORDS,
+    MAX_SEL_RECORDS,
     NETFN_APP,
     NETFN_ASROCK,
     NETFN_CHASSIS,
     NETFN_DCMI,
     NETFN_SENSOR,
     NETFN_STORAGE,
-    NO_ANSWER_CODE,
+    NETFN_TRANSPORT,
     RESTORE_POLICIES,
     SEL_KEEP,
-    THRESHOLD_NAMES,
+    SESSION_IDLE_LIMIT,
 )
-
-# What pyghmi says when the BMC turns the login down because of the user name, password or the user's rights
-# (RAKP status codes, IPMI 2.0 table 13-15, and pyghmi's own message for a wrong password).
-AUTH_ERRORS = (
-    "unauthorized name",
-    "incorrect password",
-    "invalid role",
-    "unauthorized role",
-    "invalid username length",
-    "insufficient privilege",
+from .fru import HEADER_SIZE, FruInfo, area_offsets, parse_fru
+from .rmcp import (
+    PRIVILEGE_ADMINISTRATOR,
+    IpmiAuthError,
+    IpmiError,
+    IpmiTimeoutError,
+    IpmiUnsupportedError,
+    RmcpSession,
 )
-# Completion codes that mean "this BMC doesn't do that" rather than "something went wrong" (IPMI 2.0 table 5-2):
-# invalid command, command not supported for this LUN, parameter not supported, data not present, and
-# "destination unavailable" which some BMCs return for a command they don't have.
-UNSUPPORTED_CODES = {0xC1, 0xC2, 0x80, 0xCB, 0xD3}
-COMPLETION_UNSPECIFIED = 0xFF
-# What pyghmi raises when a reply isn't shaped the way it expects (it decodes with struct and asserts)
-MALFORMED = (struct.error, AssertionError, IndexError, KeyError, TypeError, ValueError)
+from .sdr import SdrError, SensorRecord, decode_reading, decode_thresholds, parse_record
+from .sel import SelRecord, describe_event
+from .states import worst
 
-# pyghmi's health bits, worst first
-_HEALTH_ORDER = (
-    (pyghmi_constants.Health.Failed, "failed"),
-    (pyghmi_constants.Health.Critical, "critical"),
-    (pyghmi_constants.Health.Warning, "warning"),
-)
+__all__ = ["PRIVILEGE_ADMINISTRATOR", "IpmiAuthError", "IpmiError", "IpmiUnsupportedError"]
 
-
-class IpmiError(Exception):
-    """The BMC couldn't be reached, or it refused or failed a command."""
-
-    def __init__(self, message: str, code: int = 0) -> None:
-        """Keep the IPMI completion code (0 when the BMC didn't answer at all)."""
-        super().__init__(message)
-        self.code = code
-
-
-class IpmiAuthError(IpmiError):
-    """The BMC refused the user name or password, or the user may not do this."""
-
-
-class IpmiUnsupportedError(IpmiError):
-    """The BMC answered that it doesn't support the command."""
-
-
-def health_name(bits: int) -> str:
-    """pyghmi's health bit mask as one word: ok, warning, critical or failed."""
-    for bit, name in _HEALTH_ORDER:
-        if bits & bit:
-            return name
-    return "ok"
+COMPLETION_UNSPECIFIED: Final = 0xFF
+CODE_RESERVATION_CANCELLED: Final = 0xC5
+CODE_CANNOT_RETURN_BYTES: Final = 0xCA
+LAST_RECORD: Final = 0xFFFF
+SDR_HEADER: Final = 5
+SDR_CHUNKS: Final = (16, 8)  # bytes per Get SDR / Read FRU Data; some BMCs refuse 16 and take 8
+MAX_FRU_SIZE: Final = 4096
+# What a decoding function raises for a reply that isn't shaped the way the specification says
+MALFORMED: Final = (SdrError, struct.error, IndexError, KeyError, ValueError)
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,17 +121,21 @@ class Reading:
 
     name: str
     sensor_type: str  # IPMI sensor type: Temperature, Voltage, Fan, Power Supply, Physical Security...
-    unit: str  # pyghmi's unit text: "°C", "V", "RPM", "W", "A", "%" or "" for a state sensor
+    unit: str  # "°C", "V", "RPM", "W", "A", "%"... (states.UNITS), or "" for a state sensor
     value: float | None  # None for a state (discrete) sensor, or a numeric one with no reading right now
     states: tuple[str, ...]  # asserted states, e.g. ("Presence detected",) or ("Upper critical threshold",)
     health: str  # ok, warning, critical or failed
     available: bool  # False when the BMC has no reading, e.g. most sensors while the server is off
     # The limits the BMC checks the reading against (THRESHOLD_NAMES), for a sensor that has them
     thresholds: dict[str, float] = field(default_factory=dict)
+    # Whether the SDR says the sensor reports a number; None when not known (then the reading decides, as below)
+    numeric: bool | None = None
 
     @property
     def kind(self) -> str | None:
         """'numeric', 'discrete', or None when that can't be told yet (no reading and no unit)."""
+        if self.numeric is not None:
+            return "numeric" if self.numeric else "discrete"
         if self.value is not None or (not self.available and self.unit):
             return "numeric"
         if self.available:
@@ -294,7 +290,7 @@ def parse_guid(data: bytes) -> str | None:
 def parse_poh(data: bytes) -> float:
     """Decode Get POH Counter (IPMI 2.0 section 28.14) into hours."""
     minutes_per_count = data[0]
-    counter = struct.unpack_from("<I", bytes(data), 1)[0]
+    counter: int = struct.unpack_from("<I", bytes(data), 1)[0]
     return round(counter * minutes_per_count / 60, 1)
 
 
@@ -386,65 +382,6 @@ def duty_steps(current: list[int], target: list[int], scale: str) -> list[list[i
     return steps
 
 
-def describe_event(record: dict[str, Any]) -> dict[str, Any]:
-    """One pyghmi event log record as the few plain fields Home Assistant shows."""
-    severity = record.get("severity")
-    return {
-        "record_id": record.get("record_id"),
-        "timestamp": record.get("timestamp"),
-        "sensor": record.get("component"),
-        "sensor_type": record.get("component_type"),
-        "event": record.get("event") or "",
-        "details": str(record["event_data"]) if record.get("event_data") is not None else None,
-        "deasserted": bool(record.get("deassertion")),
-        "severity": health_name(severity) if isinstance(severity, int) else "ok",
-    }
-
-
-def _reading_from(raw: Any, thresholds: dict[str, float] | None = None) -> Reading:
-    """A pyghmi SensorReading as a Reading (with the sensor's thresholds, when known)."""
-    value = raw.value
-    if not isinstance(value, int | float) or isinstance(value, bool) or value != value:  # missing, NaN or not a number
-        value = None
-    return Reading(
-        name=str(raw.name).strip(),
-        sensor_type=str(raw.type or ""),
-        unit=str(raw.units or ""),
-        value=None if value is None else round(float(value), 3),
-        states=tuple(str(state) for state in raw.states or ()),
-        health=health_name(raw.health or 0),
-        available=not raw.unavailable,
-        thresholds=dict(thresholds or {}),
-    )
-
-
-# What boards put in FRU fields nobody filled in
-PLACEHOLDERS = ("to be filled by o.e.m.", "default string", "not specified", "none", "n/a", "0123456789", "123456789")
-
-
-def _real_value(text: str | None) -> str | None:
-    """A FRU field, or None if it's one of the placeholders boards ship with."""
-    if text is None or text.strip().lower() in PLACEHOLDERS:
-        return None
-    return text
-
-
-def parse_thresholds(data: bytes, decode: Any) -> dict[str, float]:
-    """Decode Get Sensor Thresholds (IPMI 2.0 section 35.9): a mask of the readable thresholds, then one raw byte
-    each (lower non-critical, lower critical, lower non-recoverable, upper non-critical, upper critical, upper
-    non-recoverable). `decode` turns a raw byte into the sensor's unit (pyghmi's SDR entry knows the formula).
-    """
-    if len(data) < 7:
-        raise ValueError(f"a {len(data)}-byte threshold reply")
-    limits: dict[str, float] = {}
-    for bit, name in enumerate(THRESHOLD_NAMES):
-        if data[0] & (1 << bit):
-            value = decode(data[1 + bit])
-            if isinstance(value, int | float) and value == value:
-                limits[name] = round(float(value), 3)
-    return limits
-
-
 def system_power(data: "BmcData") -> tuple[float | None, str | None]:
     """The server's power draw in watts, and where it came from: the BMC's DCMI power reading, or else the sum of
     the power supplies' input (or, failing that, output) power sensors.
@@ -453,33 +390,89 @@ def system_power(data: "BmcData") -> tuple[float | None, str | None]:
         return data.power_watts, "dcmi"
     watts = [r for r in data.readings.values() if r.unit == "W" and r.value is not None and r.available]
     for words, source in ((("pin", "input", "in power"), "psu_input"), (("pout", "output", "out power"), "psu_output")):
-        chosen = [r.value for r in watts if any(word in r.name.lower() for word in words)]
+        chosen = [r.value for r in watts if r.value is not None and any(word in r.name.lower() for word in words)]
         if chosen:
             return round(sum(chosen), 1), source
     return None, None
 
 
+def parse_boot_options(data: bytes) -> tuple[str | None, bool | None]:
+    """Decode Get System Boot Options, parameter 5 (boot flags, table 28-14): the next boot device and whether it's
+    for every boot. ("default", True) when there's no override; (None, ...) for a device IPMI has no option for.
+    """
+    if len(data) < 4 or data[1] & 0x7F != BOOT_FLAGS_PARAMETER:
+        raise ValueError("not a boot flags reply")
+    flags, device = data[2], data[3]
+    if data[1] & 0x80 or not flags & 0x80:  # parameter invalid/locked, or the flags aren't valid: no override
+        return "default", True
+    return BOOT_DEVICE_NAMES.get((device >> 2) & 0x0F), bool(flags & 0x40)
+
+
+def parse_lan(ip: bytes, netmask: bytes | None, mac: bytes) -> tuple[str | None, str | None]:
+    """The BMC's address ("192.0.2.20/24") and MAC address ("a8:a1:59:00:00:01") from Get LAN Configuration
+    Parameters 3, 6 and 5 (each reply starts with the parameter revision)."""
+    address = None
+    if len(ip) >= 5 and any(ip[1:5]):
+        address = str(ipaddress.IPv4Address(bytes(ip[1:5])))
+        if netmask is not None and len(netmask) >= 5:
+            try:
+                prefix = ipaddress.IPv4Network(f"0.0.0.0/{ipaddress.IPv4Address(bytes(netmask[1:5]))}").prefixlen
+            except ValueError:
+                prefix = None
+            if prefix:
+                address += f"/{prefix}"
+    mac_address = None
+    if len(mac) >= 7 and any(mac[1:7]):
+        mac_address = ":".join(f"{byte:02x}" for byte in mac[1:7])
+    return address, mac_address
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # The client
 # ---------------------------------------------------------------------------------------------------------------
+class Command(Protocol):
+    """Send one command to the BMC (RmcpSession.command): netfn, command, data, and the LUN when it isn't 0."""
+
+    def __call__(self, netfn: int, command: int, data: bytes, lun: int = 0, /) -> Awaitable[bytes]:
+        """Send it; the reply data, or IpmiError."""
+
+
+async def probe_guid(host: str, port: int) -> str | None:
+    """The system GUID of the BMC at `host`, asked outside a session (no login needed), for discovery.
+
+    None when the BMC's GUID is blank or it only answers inside a session; raises IpmiError when nothing answers.
+    """
+    session = RmcpSession(host, port, "", "")
+    try:
+        return parse_guid(await session.sessionless(NETFN_APP, CMD_GET_SYSTEM_GUID))
+    except IpmiUnsupportedError:
+        return None
+    finally:
+        await session.close()
+
+
 class IpmiClient:
     """One BMC. Keeps one IPMI session open between calls, and opens a new one when it breaks."""
 
     def __init__(self, host: str, port: int, username: str, password: str) -> None:
         """Remember where the BMC is; nothing is sent until the first call."""
         self.host, self.port, self.username, self.password = host, port, username, password
-        self._lock = threading.Lock()
-        self._command: Any = None
+        self._lock = asyncio.Lock()
+        self._session: RmcpSession | None = None
         self.info: BmcInfo | None = None
         self._unsupported: set[str] = set()  # optional reads this BMC has said it doesn't support
-        self._sel_key: tuple | None = None  # (entries, last added, last erased) of the last full event log read
+        self._sdr_key: bytes | None = None  # Get SDR Repository Info's counts and times, when the SDR was read
+        self._sensors: list[SensorRecord] = []
+        self._thresholds: dict[tuple[int, int], dict[str, float]] = {}  # (lun, number) -> limits, read once a login
+        self._sel_key: tuple[int, int | None, int | None] | None = None  # (entries, last added, last erased)
         self._sel_seen: set[int] | None = None  # record IDs already reported
         self._sel_events: list[dict[str, Any]] = []
+        self._sel_last: int | None = None  # ID of the newest entry read
         self._fan_scale: str | None = None
         self._fan_manual: bool | None = None  # what we last set, for BMCs that can't report the mode
         self._fan_headers: tuple[int, ...] = ()
         self._slow: dict[str, Any] = {}
-        self._thresholds: dict[int, dict[str, float]] = {}  # sensor number -> its limits, read once per login
+        self.privilege = 0  # the privilege level the BMC gave the last session (4 Administrator, 3 Operator, 2 User)
 
     @property
     def fan_scale(self) -> str | None:
@@ -487,281 +480,408 @@ class IpmiClient:
         return self._fan_scale
 
     # --- sessions and errors --------------------------------------------------------------------------------
-    def _session(self) -> Any:
-        """The open pyghmi Command, logging in first if needed."""
-        if self._command is None:
-            try:
-                self._command = ipmi_command.Command(
-                    bmc=self.host, userid=self.username, password=self.password, port=self.port
-                )
-            except pyghmi_exceptions.IpmiException as error:
-                raise _classify(error) from error
-            except OSError as error:  # the host name doesn't resolve, no route...
-                raise IpmiError(f"can't reach {self.host}: {error}") from error
-            except MALFORMED as error:  # a reply pyghmi couldn't decode (e.g. a BMC answering the login oddly)
-                raise IpmiError(f"unexpected reply from {self.host} while logging in: {error!r}") from error
-        return self._command
+    async def _open_session(self) -> RmcpSession:
+        """The open session, logging in first if needed.
 
-    def _drop_session(self) -> None:
+        A BMC closes a session after about a minute without traffic (IPMI 2.0 section 6.12.15), so a session idle for
+        longer than SESSION_IDLE_LIMIT is closed and a new one opened, rather than sending into one the BMC has
+        dropped and waiting for the timeout.
+        """
+        session = self._session
+        if session is not None and time.monotonic() - session.last_used > SESSION_IDLE_LIMIT:
+            await self._drop_session()
+            session = None
+        if session is None:
+            session = RmcpSession(self.host, self.port, self.username, self.password)
+            await session.open()
+            self._session = session
+            self.privilege = session.privilege
+            self._thresholds.clear()  # read them again in the new session (a BMC update may change them)
+        return session
+
+    async def _drop_session(self) -> None:
         """Log out and forget the session; the next call logs in again."""
-        command, self._command = self._command, None
-        self._thresholds.clear()  # read them again in the next session (a BMC update may change them)
-        if command is None:
-            return
-        session = command.ipmi_session
-        try:
-            session.logout()
-        except Exception:  # noqa: BLE001  (the session is already broken; nothing to do about it)
-            LOGGER.debug("Logging out of a broken session to %s failed", self.host, exc_info=True)
-        finally:
-            _forget_session(session)
+        session, self._session = self._session, None
+        if session is not None:
+            await session.close()
 
-    def _run(self, func: Any) -> Any:
-        """Run func(command) with the lock held, turning pyghmi's errors into ours."""
-        with self._lock:
-            command = self._session()
+    async def _run[T](self, func: Callable[[Command], Awaitable[T]]) -> T:
+        """Run func(command) with the lock held, logging in first if needed."""
+        async with self._lock:
+            session = await self._open_session()
             try:
-                return func(command)
-            except pyghmi_exceptions.IpmiException as error:
-                if not getattr(error, "ipmicode", 0):
-                    self._drop_session()  # no completion code: the BMC didn't answer, so the session is suspect
-                raise _classify(error) from error
-            except OSError as error:
-                self._drop_session()
-                raise IpmiError(f"lost the connection to {self.host}: {error}") from error
+                return await func(session.command)
+            except IpmiTimeoutError:
+                await self._drop_session()  # nothing came back: the session is suspect
+                raise
             except MALFORMED as error:
-                self._drop_session()  # start again with a fresh session rather than trust this one
                 raise IpmiError(f"unexpected reply from {self.host}: {error!r}") from error
 
-    @staticmethod
-    def _raw(command: Any, netfn: int, cmd: int, data: tuple | list | bytes = ()) -> bytes:
-        """Send one IPMI command and return its reply data (without the completion code)."""
-        reply = command.xraw_command(netfn=netfn, command=cmd, data=tuple(data))
-        return bytes(reply["data"])
-
-    def _optional(self, name: str, read: Any, default: Any = None) -> Any:
+    async def _optional[T, D](self, name: str, read: Callable[[], Awaitable[T]], default: D) -> T | D:
         """Run an optional read; a BMC that doesn't support it isn't asked again."""
         if name in self._unsupported:
             return default
         try:
-            return read()
-        except pyghmi_exceptions.IpmiException as error:
-            code = getattr(error, "ipmicode", 0)
-            if code in UNSUPPORTED_CODES:
-                LOGGER.debug("%s doesn't support %s (completion code %#x)", self.host, name, code)
-                self._unsupported.add(name)
-                return default
-            if not code:
-                raise  # the BMC stopped answering: let the whole update fail
+            return await read()
+        except IpmiUnsupportedError as error:
+            LOGGER.debug("%s doesn't support %s (completion code %#x)", self.host, name, error.code)
+            self._unsupported.add(name)
+            return default
+        except IpmiTimeoutError:
+            raise  # the BMC stopped answering: let the whole update fail
+        except IpmiError as error:
             LOGGER.debug("Reading %s from %s failed: %s", name, self.host, error)
             return default
-        except (IpmiError, *MALFORMED) as error:  # a reply we (or pyghmi) couldn't make sense of
-            LOGGER.debug("Reading %s from %s gave an unexpected reply: %s", name, self.host, error)
+        except MALFORMED as error:
+            LOGGER.debug("Reading %s from %s gave an unexpected reply: %r", name, self.host, error)
             return default
 
-    def close(self) -> None:
+    async def close(self) -> None:
         """Log out of the BMC."""
-        with self._lock:
-            self._drop_session()
+        async with self._lock:
+            await self._drop_session()
 
     # --- reading ---------------------------------------------------------------------------------------------
-    def read_info(self) -> BmcInfo:
+    async def read_info(self) -> "BmcInfo":
         """Log in and read what identifies the server and the BMC (also proves the login works)."""
-        return self._run(self._read_info)
+        return await self._run(self._read_info)
 
-    def _read_info(self, command: Any) -> BmcInfo:
+    async def _read_info(self, command: Command) -> "BmcInfo":
         manufacturer_id, product_id, firmware, ipmi_version = parse_device_id(
-            self._raw(command, NETFN_APP, CMD_GET_DEVICE_ID)
+            await command(NETFN_APP, CMD_GET_DEVICE_ID, b"")
         )
-        guid = self._optional("guid", lambda: parse_guid(self._raw(command, NETFN_APP, CMD_GET_SYSTEM_GUID)))
-        fru = self._optional("fru", lambda: ipmi_fru.FRU(ipmicmd=command).info) or {}
-        network = self._optional("network", command.get_net_configuration) or {}
 
-        def first(*keys: str) -> str | None:
-            for key in keys:
-                value = fru.get(key)
-                if isinstance(value, str) and value.strip():
-                    return value.strip()
-            return None
+        async def guid() -> str | None:
+            return parse_guid(await command(NETFN_APP, CMD_GET_SYSTEM_GUID, b""))
 
+        system_guid = await self._optional("guid", guid, None)
+        fru = await self._optional("fru", lambda: self._read_fru(command), FruInfo())
+        ipv4, mac = await self._optional("network", lambda: self._read_network(command), (None, None))
         info = BmcInfo(
-            guid=guid,
+            guid=system_guid,
             manufacturer_id=manufacturer_id,
             product_id=product_id,
             bmc_firmware=firmware,
             ipmi_version=ipmi_version,
-            manufacturer=first("Board manufacturer", "Manufacturer"),
+            manufacturer=fru.board_manufacturer or fru.product_manufacturer,
             # The board's own name first: on a self-built server the product fields often say "To Be Filled By O.E.M."
-            model=first("Board product name", "Product name", "Model"),
-            serial=first("Board serial number", "Serial Number"),
-            asset_tag=next(
-                filter(None, (_real_value(first(key)) for key in ("Asset Number", "Chassis asset tag"))), None
-            ),
-            bios_version=self._optional("bios_version", lambda: self._read_bios_version(command)),
-            ipv4_address=network.get("ipv4_address"),
-            mac_address=network.get("mac_address"),
+            model=fru.board_product or fru.product_name or fru.product_model,
+            serial=fru.board_serial or fru.product_serial or fru.chassis_serial,
+            asset_tag=fru.product_asset_tag,
+            bios_version=await self._optional("bios_version", lambda: self._read_bios_version(command), None),
+            ipv4_address=ipv4,
+            mac_address=mac,
         )
         self.info = info
         return info
 
-    def _read_bios_version(self, command: Any) -> str | None:
+    async def _read_fru(self, command: Command) -> FruInfo:
+        """FRU 0, the board's (Get FRU Inventory Area Info, then Read FRU Data for the header and each area)."""
+        area = await command(NETFN_STORAGE, CMD_GET_FRU_INFO, b"\x00")
+        size = min(struct.unpack_from("<H", area)[0], MAX_FRU_SIZE)
+        words = bool(area[2] & 0x01)  # a few old BMCs count in 16-bit words
+        image = bytearray(size)
+        read: set[int] = set()
+
+        async def fetch(start: int, length: int) -> None:
+            """Read bytes start..start+length into image (once)."""
+            position, end = start, min(size, start + length)
+            chunk = SDR_CHUNKS[0]
+            while position < end:
+                if position in read:
+                    position += 1
+                    continue
+                count = min(chunk, end - position)
+                offset = position // 2 if words else position
+                try:
+                    reply = await command(
+                        NETFN_STORAGE,
+                        CMD_READ_FRU,
+                        bytes([0, offset & 0xFF, offset >> 8, count // 2 if words else count]),
+                    )
+                except IpmiError as error:
+                    if error.code in (CODE_CANNOT_RETURN_BYTES, 0xC7, 0xC8) and chunk > SDR_CHUNKS[-1]:
+                        chunk = SDR_CHUNKS[-1]
+                        continue
+                    raise
+                got = bytes(reply[1 : 1 + (reply[0] * 2 if words else reply[0])])
+                if not got:
+                    raise ValueError("an empty FRU read")
+                image[position : position + len(got)] = got[: end - position]
+                read.update(range(position, position + len(got)))
+                position += len(got)
+
+        await fetch(0, HEADER_SIZE)
+        for start in area_offsets(bytes(image[:HEADER_SIZE])):
+            if start and start + 2 <= size:
+                await fetch(start, 2)
+                await fetch(start, image[start + 1] * 8)
+        return parse_fru(bytes(image))
+
+    async def _read_network(self, command: Command) -> tuple[str | None, str | None]:
+        """The BMC's own IPv4 address and MAC address, on the channel this session uses."""
+        channel = (await command(NETFN_APP, CMD_GET_CHANNEL_INFO, bytes([CURRENT_CHANNEL])))[0] & 0x0F
+
+        async def parameter(number: int) -> bytes:
+            return await command(NETFN_TRANSPORT, CMD_GET_LAN_CONFIG, bytes([channel, number, 0, 0]))
+
+        ip = await parameter(LAN_PARAMETER_IP)
+        try:
+            netmask: bytes | None = await parameter(LAN_PARAMETER_NETMASK)
+        except IpmiUnsupportedError:
+            netmask = None
+        return parse_lan(ip, netmask, await parameter(LAN_PARAMETER_MAC))
+
+    async def _read_bios_version(self, command: Command) -> str | None:
         """The BIOS version, if the BIOS told the BMC (Get System Info Parameters, parameter 1)."""
-        blocks = [self._raw(command, NETFN_APP, CMD_GET_SYSTEM_INFO, (0, 1, 0, 0))]
+        blocks = [await command(NETFN_APP, CMD_GET_SYSTEM_INFO, bytes([0, 1, 0, 0]))]
         if len(blocks[0]) >= 4:
             needed = blocks[0][3] - 14  # block 0 holds up to 14 characters, every later block 16
             selector = 1
             while needed > 0 and selector < 16:
-                blocks.append(self._raw(command, NETFN_APP, CMD_GET_SYSTEM_INFO, (0, 1, selector, 0)))
+                blocks.append(await command(NETFN_APP, CMD_GET_SYSTEM_INFO, bytes([0, 1, selector, 0])))
                 needed -= 16
                 selector += 1
         return parse_system_firmware(blocks)
 
-    def read(self, slow: bool) -> BmcData:
+    async def read(self, slow: bool) -> "BmcData":
         """Read everything for one update. `slow` also refreshes what rarely changes (power-on hours, network)."""
-        return self._run(lambda command: self._read(command, slow))
+        return await self._run(lambda command: self._read(command, slow))
 
-    def _read(self, command: Any, slow: bool) -> BmcData:
+    async def _read(self, command: Command, slow: bool) -> "BmcData":
         if self.info is None:
-            self._read_info(command)
-        chassis = parse_chassis_status(self._raw(command, NETFN_CHASSIS, CMD_GET_CHASSIS_STATUS))
+            await self._read_info(command)
+        chassis = parse_chassis_status(await command(NETFN_CHASSIS, CMD_GET_CHASSIS_STATUS, b""))
         # A BMC with no sensor repository (or one this BMC refuses) still gives power state and controls.
-        readings = self._optional("sdr", lambda: self._read_sensors(command), {})
+        no_readings: dict[str, Reading] = {}
+        readings = await self._optional("sdr", lambda: self._read_sensors(command), no_readings)
         problems = [
             f"{reading.name}: {', '.join(reading.states) or reading.health}"
             for reading in readings.values()
             if reading.health != "ok"
         ]
-        worst = max((reading.health for reading in readings.values()), key=_health_rank, default="ok")
+        health = worst([reading.health for reading in readings.values()])
 
         if slow or not self._slow:
-            self._slow["poh"] = self._optional(
-                "poh", lambda: parse_poh(self._raw(command, NETFN_CHASSIS, CMD_GET_POH_COUNTER))
-            )
-            network = self._optional("network", command.get_net_configuration) or {}
-            self._slow["ipv4"] = network.get("ipv4_address")
-            self._slow["mac"] = network.get("mac_address")
 
-        boot = self._optional("boot", command.get_bootdev) or {}
-        boot_device = boot.get("bootdev")
-        watts = self._optional(
-            "dcmi_power",
-            lambda: parse_dcmi_power(self._raw(command, NETFN_DCMI, CMD_DCMI_GET_POWER_READING, (DCMI_GROUP, 1, 0, 0))),
-        )
+            async def poh() -> float:
+                return parse_poh(await command(NETFN_CHASSIS, CMD_GET_POH_COUNTER, b""))
+
+            self._slow["poh"] = await self._optional("poh", poh, None)
+            ipv4, mac = await self._optional("network", lambda: self._read_network(command), (None, None))
+            self._slow["ipv4"], self._slow["mac"] = ipv4, mac
+
+        async def boot() -> tuple[str | None, bool | None]:
+            reply = await command(NETFN_CHASSIS, CMD_GET_BOOT_OPTIONS, bytes([BOOT_FLAGS_PARAMETER, 0, 0]))
+            return parse_boot_options(reply)
+
+        async def dcmi_power() -> float | None:
+            reply = await command(NETFN_DCMI, CMD_DCMI_GET_POWER_READING, bytes([DCMI_GROUP, 1, 0, 0]))
+            return parse_dcmi_power(reply)
+
+        boot_device, boot_persistent = await self._optional("boot", boot, (None, None))
         return BmcData(
             chassis=chassis,
             readings=readings,
-            health=worst,
+            health=health,
             health_problems=problems,
-            sel=self._optional("sel", lambda: self._read_sel(command)),
+            sel=await self._optional("sel", lambda: self._read_sel(command), None),
             power_on_hours=self._slow["poh"],
-            power_watts=watts,
-            boot_device=BOOT_DEVICE_NAMES.get(boot_device) if isinstance(boot_device, str) else None,
-            boot_persistent=boot.get("persistent") if boot_device else None,
-            fans=self._optional("asrock_fans", lambda: self._read_fans(command, readings)),
+            power_watts=await self._optional("dcmi_power", dcmi_power, None),
+            boot_device=boot_device,
+            boot_persistent=boot_persistent if boot_device else None,
+            fans=await self._optional("asrock_fans", lambda: self._read_fans(command, readings), None),
             ipv4_address=self._slow["ipv4"],
             mac_address=self._slow["mac"],
         )
 
-    def _read_sensors(self, command: Any) -> dict[str, Reading]:
-        """Every sensor in the BMC's SDR, keyed by name (a repeated name gets " 2", " 3"...)."""
-        readings: dict[str, Reading] = {}
-        for raw, thresholds in self._sensor_readings(command):
+    # --- sensors ---------------------------------------------------------------------------------------------
+    async def _read_sdr(self, command: Command) -> list[SensorRecord]:
+        """The sensors in the BMC's SDR repository, read again only when the repository has changed."""
+        repository = await command(NETFN_STORAGE, CMD_GET_SDR_REPOSITORY_INFO, b"")
+        key = bytes(repository[1:3] + repository[5:13])  # record count, last addition and erase times
+        if key == self._sdr_key:
+            return self._sensors
+        sensors: list[SensorRecord] = []
+        reservation = await self._reserve(command, CMD_RESERVE_SDR)
+        record_id, seen = 0, set[int]()
+        while record_id != LAST_RECORD and len(seen) < MAX_SDR_RECORDS:
+            seen.add(record_id)
+            for attempt in range(3):
+                try:
+                    next_id, record = await self._read_sdr_record(command, reservation, record_id)
+                    break
+                except IpmiError as error:
+                    if error.code != CODE_RESERVATION_CANCELLED or attempt == 2:
+                        raise
+                    reservation = await self._reserve(command, CMD_RESERVE_SDR)
             try:
-                reading = _reading_from(raw, thresholds)
-            except MALFORMED as error:
-                LOGGER.debug("Skipping a sensor on %s whose reading can't be used: %r", self.host, error)
+                sensors.extend(parse_record(record))
+            except SdrError as error:
+                LOGGER.debug("Skipping SDR record %#06x on %s: %s", record_id, self.host, error)
+            if next_id in seen:
+                break  # a repository that loops back on itself
+            record_id = next_id
+        self._sensors, self._sdr_key = sensors, key
+        return sensors
+
+    @staticmethod
+    async def _reserve(command: Command, reserve: int) -> bytes:
+        """Reserve the SDR repository or the event log; the reservation ID comes back as 2 bytes."""
+        return bytes((await command(NETFN_STORAGE, reserve, b""))[:2])
+
+    async def _read_sdr_record(self, command: Command, reservation: bytes, record_id: int) -> tuple[int, bytes]:
+        """One SDR record (Get SDR), its header first, then the rest in chunks most BMCs accept."""
+        request = reservation + struct.pack("<H", record_id)
+        reply = await command(NETFN_STORAGE, CMD_GET_SDR, request + bytes([0, SDR_HEADER]))
+        next_id = struct.unpack_from("<H", reply)[0]
+        record = bytearray(reply[2 : 2 + SDR_HEADER])
+        if len(record) < SDR_HEADER:
+            raise SdrError("a cut-short SDR record header")
+        total = SDR_HEADER + record[4]
+        chunk = SDR_CHUNKS[0]
+        while len(record) < total:
+            count = min(chunk, total - len(record))
+            try:
+                reply = await command(NETFN_STORAGE, CMD_GET_SDR, request + bytes([len(record), count]))
+            except IpmiError as error:
+                if error.code == CODE_CANNOT_RETURN_BYTES and chunk > SDR_CHUNKS[-1]:
+                    chunk = SDR_CHUNKS[-1]
+                    continue
+                raise
+            part = reply[2 : 2 + count]
+            if not part:
+                raise SdrError("an empty SDR read")
+            record += part
+        return next_id, bytes(record)
+
+    async def _read_sensors(self, command: Command) -> dict[str, "Reading"]:
+        """Every sensor in the BMC's SDR, keyed by name (a repeated name gets " 2", " 3"...).
+
+        One sensor at a time: a sensor the BMC won't read, or whose reading can't be decoded, is skipped instead of
+        failing the others. Sensors another controller owns (they'd need bridging through the BMC) aren't read.
+        """
+        readings: dict[str, Reading] = {}
+        for sensor in await self._read_sdr(command):
+            if sensor.owner != BMC_OWNER or not sensor.name:
                 continue
-            if not reading.name:
+            try:
+                reply = await command(NETFN_SENSOR, CMD_GET_SENSOR_READING, bytes([sensor.number]), sensor.lun)
+                decoded = decode_reading(sensor, reply)
+            except IpmiTimeoutError:
+                raise  # the BMC stopped answering: let the whole update fail
+            except (IpmiError, *MALFORMED) as error:
+                LOGGER.debug("Skipping sensor %s on %s: %s", sensor.name, self.host, error)
                 continue
-            key, count = reading.name, 1
+            key, count = sensor.name, 1
             while key in readings:
                 count += 1
-                key = f"{reading.name} {count}"
-            readings[key] = reading
+                key = f"{sensor.name} {count}"
+            readings[key] = Reading(
+                name=decoded.name,
+                sensor_type=decoded.sensor_type,
+                unit=decoded.unit,
+                value=decoded.value,
+                states=decoded.states,
+                health=decoded.health,
+                available=decoded.available,
+                thresholds=await self._sensor_thresholds(command, sensor),
+                numeric=decoded.numeric,
+            )
         return readings
 
-    def _sensor_readings(self, command: Any) -> Any:
-        """pyghmi's get_sensor_data, but one sensor at a time: a sensor the BMC won't read, or whose reading pyghmi
-        can't decode, is skipped instead of ending the read for every sensor after it.
-        """
-        command.init_sdr()
-        sdr = command._sdr  # noqa: SLF001  (pyghmi has no public way to read one sensor by number)
-        for number in sdr.get_sensor_numbers():
-            sensor = sdr.sensors[number]
-            try:
-                reply = command.raw_command(
-                    netfn=NETFN_SENSOR,
-                    command=CMD_GET_SENSOR_READING,
-                    rslun=sensor.sensor_lun,
-                    data=(sensor.sensor_number,),
-                )
-                if "error" in reply:
-                    code = reply.get("code") or 0
-                    if code in (0, NO_ANSWER_CODE):  # the BMC stopped answering: let the whole update fail
-                        raise pyghmi_exceptions.IpmiException(reply["error"])
-                    LOGGER.debug(
-                        "%s didn't read sensor %s: %s", self.host, getattr(sensor, "name", number), reply["error"]
-                    )
-                    continue
-                reading = sensor.decode_sensor_reading(command, reply["data"])
-            except MALFORMED as error:
-                LOGGER.debug("Skipping sensor %s on %s: %r", getattr(sensor, "name", number), self.host, error)
-                continue
-            yield reading, self._sensor_thresholds(command, number, sensor)
-        # Sensors pyghmi's maker-specific support adds (none for most boards, ASRock Rack included)
-        try:
-            command.oem_init()
-            for reading in list(command._oem.get_sensor_data()):  # noqa: SLF001
-                yield reading, {}
-        except MALFORMED as error:
-            LOGGER.debug("Skipping the maker-specific sensors on %s: %r", self.host, error)
-
-    def _sensor_thresholds(self, command: Any, number: int, sensor: Any) -> dict[str, float]:
+    async def _sensor_thresholds(self, command: Command, sensor: SensorRecord) -> dict[str, float]:
         """A sensor's limits (upper critical...), read the first time it's seen in a session: they rarely change."""
-        if number in self._thresholds:
-            return self._thresholds[number]
+        key = (sensor.lun, sensor.number)
+        if key in self._thresholds:
+            return self._thresholds[key]
         limits: dict[str, float] = {}
-        if getattr(sensor, "has_thresholds", False):
+        if sensor.readable_thresholds:
             try:
-                reply = command.raw_command(
-                    netfn=NETFN_SENSOR,
-                    command=CMD_GET_SENSOR_THRESHOLDS,
-                    rslun=sensor.sensor_lun,
-                    data=(sensor.sensor_number,),
-                )
-                if "error" in reply:
-                    if (reply.get("code") or 0) in (0, NO_ANSWER_CODE):
-                        raise pyghmi_exceptions.IpmiException(reply["error"])
-                else:
-                    limits = parse_thresholds(bytes(reply["data"]), lambda raw: sensor.decode_value(command, raw))
-            except MALFORMED as error:
-                LOGGER.debug("No thresholds for sensor %s on %s: %r", getattr(sensor, "name", number), self.host, error)
-        self._thresholds[number] = limits
+                reply = await command(NETFN_SENSOR, CMD_GET_SENSOR_THRESHOLDS, bytes([sensor.number]), sensor.lun)
+                limits = decode_thresholds(sensor, reply)
+            except IpmiTimeoutError:
+                raise
+            except (IpmiError, *MALFORMED) as error:
+                LOGGER.debug("No thresholds for sensor %s on %s: %s", sensor.name, self.host, error)
+        self._thresholds[key] = limits
         return limits
 
-    def _read_sel(self, command: Any) -> SelState:
+    # --- the event log ---------------------------------------------------------------------------------------
+    async def _read_sel(self, command: Command) -> "SelState":
         """The event log's size, and its entries when it has changed since the last read.
 
-        Get SEL Info is one small request; the entries are only fetched (one request each) when the count or the
-        last addition or erase time has changed.
+        Get SEL Info is one small request; entries are only fetched (one request each) when the count or the last
+        addition or erase time has changed, and then only the ones after the newest already read, unless the log was
+        cleared since.
         """
-        entries, free, added, erased = parse_sel_info(self._raw(command, NETFN_STORAGE, CMD_GET_SEL_INFO))
+        entries, free, added, erased = parse_sel_info(await command(NETFN_STORAGE, CMD_GET_SEL_INFO, b""))
         key = (entries, added, erased)
         new_events: list[dict[str, Any]] = []
         if key != self._sel_key:
-            records = [describe_event(record) for record in command.get_event_log()]
-            ids = {record["record_id"] for record in records}
+            # How far the BMC's clock is off, so event times come out right whatever time zone the BMC keeps
+            bmc_now = struct.unpack_from("<I", await command(NETFN_STORAGE, CMD_GET_SEL_TIME, b""))[0]
+            clock_offset = time.time() - bmc_now
+            # The same log as last time (not erased since): only the entries after the newest one already read
+            incremental = self._sel_key is not None and self._sel_key[2] == erased and self._sel_last is not None
+            records: list[SelRecord] | None = None
+            if incremental:
+                records = await self._read_sel_records(command, self._sel_last)
+                if records is not None:
+                    records = records[1:]  # the first is the newest entry already read
+            if records is None:
+                incremental = False
+                records = await self._read_sel_records(command, None) or []
+            described = []
+            for record in records:
+                try:
+                    described.append(describe_event(record, self._sensors, clock_offset))
+                except MALFORMED as error:
+                    LOGGER.debug("Skipping event log entry %#06x on %s: %r", record.record_id, self.host, error)
+            ids = {event["record_id"] for event in described}
             if self._sel_seen is not None:
-                new_events = [record for record in records if record["record_id"] not in self._sel_seen]
-            self._sel_seen = ids
-            self._sel_events = records[-SEL_KEEP:]
+                new_events = [event for event in described if event["record_id"] not in self._sel_seen]
+            if incremental:
+                self._sel_seen = (self._sel_seen or set()) | ids
+                self._sel_events = (self._sel_events + described)[-SEL_KEEP:]
+            else:
+                self._sel_seen, self._sel_events = ids, described[-SEL_KEEP:]
+            if records:
+                self._sel_last = records[-1].record_id
+            elif not incremental:
+                self._sel_last = None
             self._sel_key = key
         return SelState(
             entries=entries, free_bytes=free, last_added=added, events=list(self._sel_events), new_events=new_events
         )
 
+    async def _read_sel_records(self, command: Command, start: int | None) -> list[SelRecord] | None:
+        """The event log's entries from record `start` (or the first), in order; None if `start` is gone."""
+        record_id = 0 if start is None else start
+        records: list[SelRecord] = []
+        seen: set[int] = set()
+        while record_id != LAST_RECORD and len(records) < MAX_SEL_RECORDS:
+            try:
+                request = struct.pack("<HHBB", 0, record_id, 0, 0xFF)  # no reservation: whole entries only
+                reply = await command(NETFN_STORAGE, CMD_GET_SEL_ENTRY, request)
+            except IpmiUnsupportedError:
+                if start is not None and not records:
+                    return None  # the entry we started from has gone (the log wrapped or was cleared)
+                if not records:
+                    return []  # an empty log answers "not present"
+                raise
+            next_id = struct.unpack_from("<H", reply)[0]
+            data = bytes(reply[2:18])
+            if len(data) == 16:
+                records.append(SelRecord(struct.unpack_from("<H", data)[0], next_id, data))
+            seen.add(record_id)
+            if next_id in seen:
+                break
+            record_id = next_id
+        return records
+
     # --- ASRock Rack fan control -----------------------------------------------------------------------------
-    def _read_fans(self, command: Any, readings: dict[str, Reading]) -> FanState | None:
+    async def _read_fans(self, command: Command, readings: dict[str, "Reading"]) -> "FanState | None":
         """The fans' duty and mode, on ASRock Rack boards."""
         if self.info is None or not self.info.is_asrock:
             return None
@@ -769,11 +889,11 @@ class IpmiClient:
         if not headers:
             return None
         self._fan_headers = headers
-        live = list(self._raw(command, NETFN_ASROCK, ASROCK_GET_LIVE_DUTY))
+        live = list(await command(NETFN_ASROCK, ASROCK_GET_LIVE_DUTY, b""))
         if len(live) < max(headers):
             raise IpmiError(f"fan duty reply too short ({len(live)} bytes)")
         scale = self._duty_scale(live, headers)
-        manual = self._optional("asrock_fan_mode", lambda: self._read_fan_mode(command, headers))
+        manual = await self._optional("asrock_fan_mode", lambda: self._read_fan_mode(command, headers), None)
         if manual is None:
             manual = self._fan_manual
         return FanState(
@@ -795,179 +915,157 @@ class IpmiClient:
             self._fan_scale = ASROCK_SCALE_PERCENT
         elif self._fan_scale is None:
             model = (self.info.model or "").upper() if self.info else ""
-            old_firmware = bool(self.info) and self.info.bmc_firmware.startswith("1.")
+            old_firmware = self.info is not None and self.info.bmc_firmware.startswith("1.")
             self._fan_scale = ASROCK_SCALE_X570 if "X570D4U" in model and old_firmware else ASROCK_SCALE_PERCENT
         return self._fan_scale
 
-    def _read_fan_mode(self, command: Any, headers: tuple[int, ...]) -> bool | None:
+    @staticmethod
+    async def _read_fan_mode(command: Command, headers: tuple[int, ...]) -> bool | None:
         """True when any fan is under manual control (Get Fan Mode, 0x3A 0xD9)."""
-        modes = list(self._raw(command, NETFN_ASROCK, ASROCK_GET_FAN_MODE))
+        modes = list(await command(NETFN_ASROCK, ASROCK_GET_FAN_MODE, b""))
         if len(modes) < max(headers) or any(mode > 2 for mode in modes[: max(headers)]):
             return None  # not the reply this command gives on the boards it's known from
         return any(modes[header - 1] != ASROCK_MODE_AUTO for header in headers)
 
-    def set_fans_auto(self) -> None:
+    async def set_fans_auto(self) -> None:
         """Hand every fan back to the BMC's own fan curve."""
 
-        def apply(command: Any) -> None:
-            self._write(command, ASROCK_SET_FAN_MODE, [ASROCK_MODE_AUTO] * ASROCK_FAN_SLOTS)
+        async def apply(command: Command) -> None:
+            await self._write(command, ASROCK_SET_FAN_MODE, [ASROCK_MODE_AUTO] * ASROCK_FAN_SLOTS)
             self._fan_manual = False
 
-        self._run(apply)
+        await self._run(apply)
 
-    def set_fans_manual(self) -> None:
+    async def set_fans_manual(self) -> None:
         """Put the fans under manual control, each held at the speed it's running at now."""
-        self._run(lambda command: self._make_manual(command, self._live_duty(command)))
 
-    def set_fan_duty(self, header: int, percent: float) -> None:
+        async def apply(command: Command) -> None:
+            await self._make_manual(command, await self._live_duty(command))
+
+        await self._run(apply)
+
+    async def set_fan_duty(self, header: int, percent: float) -> None:
         """Run one fan header at a fixed duty (20-100 %), switching the fans to manual control if needed.
 
         The other fans keep the speed they're running at, so switching to manual doesn't change them.
         """
 
-        def apply(command: Any) -> None:
-            if not self._fan_manual_now(command):
-                self._make_manual(command, self._live_duty(command))
-            current = self._live_duty(command)
+        async def apply(command: Command) -> None:
+            if not await self._fan_manual_now(command):
+                await self._make_manual(command, await self._live_duty(command))
+            current = await self._live_duty(command)
             target = list(current)
             target[header - 1] = percent_to_duty(percent, self._fan_scale or ASROCK_SCALE_PERCENT)
-            self._ramp(command, current, target)
+            await self._ramp(command, current, target)
 
-        self._run(apply)
+        await self._run(apply)
 
-    def _live_duty(self, command: Any) -> list[int]:
+    async def _live_duty(self, command: Command) -> list[int]:
         """The 16 duty bytes as the fans run now, each brought into the range a write may use."""
         if self._fan_scale is None:
             raise IpmiError("fan control isn't available on this BMC")
-        live = list(self._raw(command, NETFN_ASROCK, ASROCK_GET_LIVE_DUTY))[:ASROCK_FAN_SLOTS]
+        live = list(await command(NETFN_ASROCK, ASROCK_GET_LIVE_DUTY, b""))[:ASROCK_FAN_SLOTS]
         live += [0] * (ASROCK_FAN_SLOTS - len(live))
         return [valid_duty(value, self._fan_scale) for value in live]
 
-    def _fan_manual_now(self, command: Any) -> bool:
+    async def _fan_manual_now(self, command: Command) -> bool:
         """Whether the fans are under manual control now (as last set, when the BMC can't report it)."""
         headers = self._fan_headers or tuple(range(1, ASROCK_FAN_SLOTS + 1))
-        manual = self._optional("asrock_fan_mode", lambda: self._read_fan_mode(command, headers))
+        manual = await self._optional("asrock_fan_mode", lambda: self._read_fan_mode(command, headers), None)
         return bool(self._fan_manual if manual is None else manual)
 
-    def _make_manual(self, command: Any, hold: list[int]) -> None:
+    async def _make_manual(self, command: Command, hold: list[int]) -> None:
         """Switch to manual control, then bring each fan back to `hold` (the duty it ran at under auto).
 
         In manual mode the BMC runs each fan at the duty last set for it, which can be far from where the fan curve
         had it, so the duty is set again straight away (in steps, where the BMC needs them).
         """
-        self._write(command, ASROCK_SET_FAN_MODE, [ASROCK_MODE_MANUAL] * ASROCK_FAN_SLOTS)
+        await self._write(command, ASROCK_SET_FAN_MODE, [ASROCK_MODE_MANUAL] * ASROCK_FAN_SLOTS)
         self._fan_manual = True
-        time.sleep(ASROCK_WRITE_DELAY)
-        self._ramp(command, self._live_duty(command), hold)
+        await asyncio.sleep(ASROCK_WRITE_DELAY)
+        await self._ramp(command, await self._live_duty(command), hold)
 
-    def _ramp(self, command: Any, current: list[int], target: list[int]) -> None:
+    async def _ramp(self, command: Command, current: list[int], target: list[int]) -> None:
         """Take the duty bytes from `current` to `target`, in as many writes as the BMC needs."""
         for step in duty_steps(current, target, self._fan_scale or ASROCK_SCALE_PERCENT):
-            self._write(command, ASROCK_SET_FAN_DUTY, step, check=step)
-            time.sleep(ASROCK_WRITE_DELAY)
+            await self._write(command, ASROCK_SET_FAN_DUTY, step, check=step)
+            await asyncio.sleep(ASROCK_WRITE_DELAY)
 
-    def _write(self, command: Any, cmd: int, data: list[int], check: list[int] | None = None) -> None:
+    async def _write(self, command: Command, cmd: int, data: list[int], check: list[int] | None = None) -> None:
         """Send one fan write.
 
         These BMCs sometimes answer "unspecified error" (0xFF) to a write they did apply; when that happens, a duty
         write is read back and counts as done if the duty matches.
         """
         try:
-            self._raw(command, NETFN_ASROCK, cmd, data)
-        except pyghmi_exceptions.IpmiException as error:
-            if getattr(error, "ipmicode", 0) != COMPLETION_UNSPECIFIED or check is None:
+            await command(NETFN_ASROCK, cmd, bytes(data))
+        except IpmiError as error:
+            if error.code != COMPLETION_UNSPECIFIED or check is None:
                 raise
-            time.sleep(ASROCK_WRITE_DELAY)
-            if self._live_duty(command) != [valid_duty(value, self._fan_scale) for value in check]:
+            await asyncio.sleep(ASROCK_WRITE_DELAY)
+            if await self._live_duty(command) != [valid_duty(value, self._fan_scale or "") for value in check]:
                 raise
 
     # --- control ---------------------------------------------------------------------------------------------
-    def power(self, action: str) -> None:
-        """Power the server: on, off (immediately), shutdown (ask the OS), reset, cycle or diag (NMI)."""
+    async def power(self, action: str) -> None:
+        """Power the server: on, off (immediately), shutdown (ask the OS), reset, cycle or diag (NMI).
 
-        def apply(command: Any) -> None:
-            if action == "cycle":
-                self._raw(command, NETFN_CHASSIS, CMD_CHASSIS_CONTROL, (CHASSIS_POWER_CYCLE,))
-            else:
-                command.set_power(action, wait=False)
+        On and off do nothing when the server is already that way (some BMCs refuse them then).
+        """
 
-        self._run(apply)
+        async def apply(command: Command) -> None:
+            if action in ("on", "off"):
+                status = parse_chassis_status(await command(NETFN_CHASSIS, CMD_GET_CHASSIS_STATUS, b""))
+                if status.power_on == (action == "on"):
+                    return
+            await command(NETFN_CHASSIS, CMD_CHASSIS_CONTROL, bytes([CHASSIS_CONTROLS[action]]))
 
-    def identify(self, on: bool) -> None:
+        await self._run(apply)
+
+    async def identify(self, on: bool) -> None:
         """Turn the identify LED on until turned off, or off (Chassis Identify with "force on")."""
-        data = (0, 1) if on else (0, 0)
-        self._run(lambda command: self._raw(command, NETFN_CHASSIS, CMD_CHASSIS_IDENTIFY, data))
+        data = bytes([0, 1]) if on else bytes([0, 0])
+        await self._run(lambda command: command(NETFN_CHASSIS, CMD_CHASSIS_IDENTIFY, data))
 
-    def set_restore_policy(self, policy: str) -> None:
+    async def set_restore_policy(self, policy: str) -> None:
         """What the server does when mains power comes back: always_off, previous or always_on."""
         code = {name: value for value, name in RESTORE_POLICIES.items()}[policy]
-        self._run(lambda command: self._raw(command, NETFN_CHASSIS, CMD_SET_POWER_RESTORE_POLICY, (code,)))
+        await self._run(lambda command: command(NETFN_CHASSIS, CMD_SET_POWER_RESTORE_POLICY, bytes([code])))
 
-    def set_boot_device(self, device: str, persistent: bool = False) -> None:
-        """The device to boot from next (or every time, if `persistent`), or "default" to clear the override."""
-        name = BOOT_DEVICES[device]
+    async def set_boot_device(self, device: str, persistent: bool = False) -> None:
+        """The device to boot from next (or every time, if `persistent`), or "default" to clear the override.
 
-        def apply(command: Any) -> None:
-            reply = command.set_bootdev(name, persist=persistent, uefiboot=True)
-            if isinstance(reply, dict) and "error" in reply:
-                raise IpmiError(str(reply["error"]))
+        UEFI boot is asked for: every board this targets boots UEFI, and some ignore an override without it.
+        """
+        selector = BOOT_DEVICES[device]
+        flags = 0 if selector == 0 else 0x80 | 0x20 | (0x40 if persistent else 0)
 
-        self._run(apply)
+        async def apply(command: Command) -> None:
+            # Acknowledge the boot info first (the BIOS's "seen it" bit), as ipmitool and pyghmi do
+            await command(NETFN_CHASSIS, CMD_SET_BOOT_OPTIONS, bytes([BOOT_INFO_ACK_PARAMETER, 0x08]))
+            await command(NETFN_CHASSIS, CMD_SET_BOOT_OPTIONS, bytes([BOOT_FLAGS_PARAMETER, flags, selector, 0, 0, 0]))
 
-    def clear_sel(self) -> None:
-        """Empty the event log (Reserve SEL, then Clear SEL with the 'CLR' signature, IPMI 2.0 section 31.9)."""
+        await self._run(apply)
 
-        def apply(command: Any) -> None:
-            reservation = self._raw(command, NETFN_STORAGE, CMD_RESERVE_SEL)[:2]
-            self._raw(command, NETFN_STORAGE, CMD_CLEAR_SEL, bytes(reservation) + b"CLR\xaa")
+    async def clear_sel(self) -> None:
+        """Empty the event log (Clear SEL with the reservation and "CLR", initiate erase)."""
 
-        self._run(apply)
+        async def apply(command: Command) -> None:
+            reservation = await self._reserve(command, CMD_RESERVE_SEL)
+            await command(NETFN_STORAGE, CMD_CLEAR_SEL, reservation + b"CLR\xaa")
 
-    def reset_bmc(self) -> None:
-        """Restart the BMC itself (Cold Reset). The server keeps running; the BMC is gone for a minute or two."""
+        await self._run(apply)
 
-        def apply(command: Any) -> None:
-            try:
-                self._raw(command, NETFN_APP, CMD_COLD_RESET)
-            except pyghmi_exceptions.IpmiException as error:
-                if getattr(error, "ipmicode", 0):
-                    raise
-                # Many BMCs restart before they answer; that's success.
-            self._drop_session()
+    async def reset_bmc(self) -> None:
+        """Restart the BMC (Cold Reset). The server keeps running; the BMC is away for a minute or two."""
 
-        self._run(apply)
+        async def apply(command: Command) -> None:
+            # Many BMCs restart before they answer; that's success.
+            with contextlib.suppress(IpmiTimeoutError):
+                await command(NETFN_APP, CMD_COLD_RESET, b"")
+            # The session ends with the restart: forget it without logging out (nobody would answer)
+            session, self._session = self._session, None
+            if session is not None:
+                session.abandon()
 
-
-def _health_rank(health: str) -> int:
-    """Order for health words, best first."""
-    return ["ok", "warning", "critical", "failed"].index(health)
-
-
-def _forget_session(session: Any) -> None:
-    """Make sure pyghmi never hands a logged-out session to the next login to the same BMC.
-
-    pyghmi keeps every session it starts in Session.initting_sessions, keyed by (BMC, user, password, port, Kg), and
-    is meant to drop it once the login is under way; but it builds that key from the user name and password as given
-    for the lookup and as bytes for the removal, so the entry stays. After a logout, the next Command to the same BMC
-    with the same login is given that dead session back, and its first command fails inside pyghmi with
-    "'<' not supported between instances of 'float' and 'NoneType'". That is what happened when Home Assistant set
-    up a server just after the config flow had logged in to check it (and on every reload).
-    """
-    pending = getattr(type(session), "initting_sessions", None)
-    if isinstance(pending, dict):
-        for key, value in list(pending.items()):
-            if value is session:
-                pending.pop(key, None)
-
-
-def _classify(error: Exception) -> IpmiError:
-    """A pyghmi error as IpmiAuthError, IpmiUnsupportedError or IpmiError."""
-    message = str(error)
-    if message in ("", "None", "timeout"):  # pyghmi's words when nothing answered
-        message = "no answer from the BMC"
-    code = getattr(error, "ipmicode", 0) or 0
-    if any(text in message.lower() for text in AUTH_ERRORS) or code == 0xD4:
-        return IpmiAuthError(message, code)
-    if code in UNSUPPORTED_CODES:
-        return IpmiUnsupportedError(message, code)
-    return IpmiError(message, code)
+        await self._run(apply)

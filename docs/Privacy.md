@@ -7,9 +7,10 @@ no analytics, tracking or telemetry of any kind.
 |---|---|---|---|
 | Each server's BMC (the address you entered, UDP port 623) | The BMC user name and a login exchange (IPMI 2.0 RMCP+, so the password itself never crosses the network), then IPMI commands: read the sensors, chassis status, event log, boot device, power reading, fan duty | To show the server's state | Every **Update every** (30 seconds by default); power-on hours and network settings every 10 minutes |
 | The same BMC | The command you chose: power, boot device, identify LED, fan mode or duty, clear the event log, restart the BMC | Because you pressed a button or an automation did | Only when used |
+| Your local networks' broadcast addresses (UDP port 623) | An ASF presence ping (12 bytes, nothing about you or Home Assistant), and to each BMC that answers, one Get System GUID request without logging in | To offer the BMCs on your network under Discovered | Once Home Assistant has started, then every hour |
 
-Nothing else is contacted. The library it uses, [pyghmi](https://opendev.org/x/pyghmi), and what pyghmi needs
-(cryptography, cffi, pycparser, python-dateutil, six) contact nothing but the BMC.
+Nothing else is contacted. The IPMI code is the integration's own and uses only Python and the cryptography library
+Home Assistant already has; neither contacts anything else.
 
 ### The Home Lab dashboard
 

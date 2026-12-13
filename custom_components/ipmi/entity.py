@@ -17,7 +17,7 @@ Assistant, so they don't linger as unavailable.
 """
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, override
 from urllib.parse import urlsplit
 
 from homeassistant.const import CONF_HOST
@@ -61,7 +61,7 @@ def bmc_url(entry: IpmiConfigEntry) -> str:
     """The BMC's web page: the address set in Configure, or https:// and the BMC's address."""
     custom = entry.options.get(CONF_DASHBOARD, {}).get(CONF_BMC_URL)
     if custom:
-        return custom.strip()
+        return str(custom).strip()
     host = entry.data[CONF_HOST]
     return f"https://{host}" if ":" not in host else f"https://[{host}]"
 
@@ -92,6 +92,7 @@ class IpmiBaseEntity(CoordinatorEntity[IpmiCoordinator]):
 
     _attr_has_entity_name = True
 
+    @override
     @callback
     def async_entity_id_changed(self, old_entity_id: str) -> None:
         """Opt in to Home Assistant 2026.11's in-place rename: when the user changes the entity ID, the entity is
@@ -128,16 +129,16 @@ class SdrEntity(IpmiBaseEntity):
     @property
     def reading(self) -> Reading | None:
         """The sensor's latest reading (None if the BMC stopped listing it)."""
-        if self.coordinator.data is None:
-            return None
         return self.coordinator.data.readings.get(self.key)
 
+    @override
     @property
     def available(self) -> bool:
         """Available while the BMC answers and has a reading for this sensor."""
         reading = self.reading
         return super().available and reading is not None and reading.available
 
+    @override
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """The sensor's IPMI type, health and asserted states (thresholds crossed, presence, failures)."""
@@ -196,8 +197,6 @@ def async_add_when_present(
 
     @callback
     def add_new() -> None:
-        if coordinator.data is None:
-            return
         new: list[Entity] = []
         for key, (group, make) in factories(coordinator).items():
             if key in known:

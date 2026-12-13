@@ -16,7 +16,7 @@ async def test_x570d4u(hass: HomeAssistant, loaded: MockConfigEntry) -> None:
         "psu1_pout": "101.0",
         "health": "ok",
         "fan1_duty": "44",
-        "last_event": "PSU1 AC lost: Power Supply AC lost",
+        "last_event": "PSU1 AC lost: Power Supply input lost (AC/DC)",
         "bios_version": "L2.22",
         "bmc_firmware": "1.35.00",
     }

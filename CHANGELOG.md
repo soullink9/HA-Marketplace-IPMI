@@ -1,5 +1,43 @@
 # Changelog
 
+## 2026.12.13
+
+IPMI now meets Home Assistant's Platinum quality scale. Every rule is recorded in
+`custom_components/ipmi/quality_scale.yaml`, and the manifest says `"quality_scale": "platinum"`.
+
+- **Its own IPMI code, with nothing to install.** pyghmi is gone. The integration now talks IPMI 2.0 itself
+  (`rmcp.py`) on Home Assistant's event loop instead of in worker threads. It uses only Python and the cryptography
+  library Home Assistant already ships, so `manifest.json` has no requirements. Logins use cipher suite 17
+  (HMAC-SHA256, AES), or 3 on older BMCs. If the BMC won't grant the Administrator role, IPMI falls back to Operator,
+  then User. The sensor records are read again only when the BMC says they changed, and only new event log entries
+  are read.
+- **Finds your servers.** Once Home Assistant has started, and every hour after, IPMI sends an IPMI presence ping to
+  your local networks. Each BMC that answers shows up under Discovered, ready to add with its login. If an added
+  server's BMC answers at a new IP address, or Home Assistant sees it take one from DHCP, the entry moves with it.
+  An entry set up with a host name keeps the name.
+- **A repair when the BMC user isn't an Administrator.** The server still works, and the repair says which role the
+  BMC gave the user.
+
+### Changes you may notice
+
+- Event log text now comes from IPMI's own tables, for example "CPU Temp: Upper critical going high", with the
+  reading and threshold under details. Automations that match the old wording may need updating.
+- Event timestamps are now in UTC, corrected for the BMC's clock.
+- Sensors that belong to a different controller on the board (not the BMC) are no longer read. pyghmi's extra
+  OEM-specific sensors are gone too. The BMC's own sensors keep their entity IDs.
+
+### Repository
+
+- Strict typing: mypy runs with Home Assistant core's strict settings against Home Assistant 2026.12.2. It is a new
+  CI job on GitHub and Gitea (`scripts/install.sh types`, `scripts/check.sh types`). mypy and what it installs are
+  pinned by hash in `requirements-ci.txt`, and `requirements_types.txt` pins the Home Assistant it checks against.
+- `tests/test_rmcp.py` replaces `test_pyghmi.py`. It checks the new session against pyghmi's test BMC (pyghmi is
+  now a test dependency only) and against a strict in-process BMC. `test_discovery.py` and `test_decoders.py` are new.
+  Coverage is 96%.
+- `tests/test_release.py` checks that `quality_scale.yaml` lists every rule.
+- The docs cover supported devices, known limitations, discovery and the repair. [Privacy](docs/Privacy.md) lists the
+  discovery ping.
+
 ## 2026.12.12
 
 Dependency update.

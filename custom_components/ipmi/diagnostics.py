@@ -33,8 +33,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: IpmiCon
     """The entry's settings, the BMC's details and the latest data."""
     coordinator = entry.runtime_data
     client = coordinator.client
-    data = asdict(coordinator.data) if coordinator.data else None
-    if data and data.get("sel"):
+    data = asdict(coordinator.data)
+    if data.get("sel"):
         data["sel"]["new_events"] = []  # the same entries are in "events"
     return async_redact_data(
         {

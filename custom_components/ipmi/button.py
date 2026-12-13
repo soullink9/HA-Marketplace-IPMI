@@ -1,8 +1,10 @@
 """Buttons: power on, power off, shut down, reset, power cycle, diagnostic interrupt, clear the event log and
 restart the BMC."""
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from functools import partial
+from typing import override
 
 from homeassistant.components.button import ButtonDeviceClass, ButtonEntity, ButtonEntityDescription
 from homeassistant.const import EntityCategory
@@ -21,7 +23,7 @@ PARALLEL_UPDATES = 1  # one command at a time to a BMC
 class IpmiButtonDescription(ButtonEntityDescription):
     """A button, the command it sends, and its group."""
 
-    press_fn: Callable[[IpmiClient], None]
+    press_fn: Callable[[IpmiClient], Awaitable[None]]
     group: str = GROUP_POWER_CONTROLS
     power: bool = True  # the power state changes, so read it again after a few seconds
 
@@ -72,7 +74,7 @@ async def async_setup_entry(
 
     def factories(coordinator: IpmiCoordinator) -> EntityFactories:
         return {
-            description.key: (description.group, lambda description=description: IpmiButton(coordinator, description))
+            description.key: (description.group, partial(IpmiButton, coordinator, description))
             for description in BUTTONS
         }
 
@@ -89,6 +91,7 @@ class IpmiButton(IpmiEntity, ButtonEntity):
         super().__init__(coordinator, description.key)
         self.entity_description = description
 
+    @override
     async def async_press(self) -> None:
         """Send the command."""
         description = self.entity_description

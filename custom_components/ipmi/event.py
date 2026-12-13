@@ -1,7 +1,7 @@
 """Event: one event for each new entry in the BMC's System Event Log, for automations ("notify me when the
 event log records a critical event")."""
 
-from typing import Any
+from typing import Any, override
 
 from homeassistant.components.event import EventEntity
 from homeassistant.core import HomeAssistant, callback
@@ -40,12 +40,14 @@ class EventLogEvent(IpmiEntity, EventEntity):
         """The event log entity."""
         super().__init__(coordinator, "event_log")
 
+    @override
     async def async_added_to_hass(self) -> None:
         """Listen for new entries."""
         await super().async_added_to_hass()
         self.coordinator.sel_listeners.append(self._new_entry)
         self.async_on_remove(lambda: self.coordinator.sel_listeners.remove(self._new_entry))
 
+    @override
     @callback
     def async_entity_id_changed(self, old_entity_id: str) -> None:
         """Renamed in place (see IpmiBaseEntity): the listener added above is the entity itself, not its ID."""

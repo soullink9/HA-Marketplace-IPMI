@@ -1,5 +1,8 @@
 """Numbers: the duty of each ASRock Rack fan header, when fan control is allowed in the Configure form."""
 
+from functools import partial
+from typing import override
+
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant
@@ -22,7 +25,7 @@ async def async_setup_entry(
         if fans is None:
             return {}
         return {
-            f"fan_duty_{header}": (GROUP_FAN_CONTROL, lambda header=header: FanDutyNumber(coordinator, header))
+            f"fan_duty_{header}": (GROUP_FAN_CONTROL, partial(FanDutyNumber, coordinator, header))
             for header in fans.headers
         }
 
@@ -46,17 +49,20 @@ class FanDutyNumber(IpmiEntity, NumberEntity):
         self._attr_unique_id = f"{self._attr_unique_id}_{header}"
         self._attr_translation_placeholders = {"fan": f"FAN{header}"}
 
+    @override
     @property
     def available(self) -> bool:
         """Available while the fans can be read."""
         return super().available and self.coordinator.data.fans is not None
 
+    @override
     @property
     def native_value(self) -> float | None:
         """The duty the fan runs at now."""
         fans = self.coordinator.data.fans
         return fans.duty.get(self.header) if fans else None
 
+    @override
     async def async_set_native_value(self, value: float) -> None:
         """Run the fan at `value` percent."""
         await self.coordinator.async_run(self.coordinator.client.set_fan_duty, self.header, value)

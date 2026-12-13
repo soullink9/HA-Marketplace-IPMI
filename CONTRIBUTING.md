@@ -8,13 +8,17 @@ flows. This page has the checks, the rules every change keeps, and how a release
 Every check runs on Python 3.14 (what Home Assistant 2026.11 runs on), the same way on Gitea, on GitHub and by hand:
 
 ```sh
-python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt   # ruff
+python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.txt   # ruff, mypy
 python -m pip install -r requirements_test.txt                                      # Home Assistant, pytest, pyghmi
 ruff check && ruff format --check
 pytest
 node --test tests/frontend/*.test.mjs
 python3 scripts/build_package.py
 ```
+
+The strict type check runs against the newest Home Assistant, which the tests' plugin doesn't support yet, so it
+needs a virtual environment of its own: `scripts/install.sh types`, then `scripts/check.sh types` (mypy, with the
+settings in `pyproject.toml`). Every function is fully typed, and a method that overrides one is marked `@override`.
 
 `scripts/install.sh all` and `scripts/check.sh all` run exactly these (they're what the workflows call); use a
 virtual environment. On a machine whose Python is older, `uv venv -p 3.14 .venv` and
@@ -34,8 +38,9 @@ only run on GitHub. [tests/README.md](tests/README.md) lists what each test chec
 - **Keep the tests green.** Every change keeps existing behaviour and passes every check. A bug fix adds the
   situation that caused it to the tests.
 - **No new dependencies without approval.** Ask in an issue before adding a library (to `manifest.json`, the
-  requirements files or CI). The integration depends on one, [pyghmi](https://opendev.org/x/pyghmi), pinned in
-  `manifest.json`.
+  requirements files or CI). The integration has none (`manifest.json`'s requirements are empty): it talks IPMI
+  with its own code (`rmcp.py`), on Python and the cryptography library Home Assistant ships. pyghmi is a test
+  dependency only.
 - **Validate what the BMC sends.** A reply of the wrong length or shape counts as missing; one bad sensor never
   fails the whole update; an optional read the BMC doesn't support leaves only its entities unknown.
 - **Never send a BMC an OEM command it isn't known to support.** Vendor commands differ between makes, and a
@@ -48,16 +53,18 @@ only run on GitHub. [tests/README.md](tests/README.md) lists what each test chec
 ```text
 tests/
   README.md               what each file checks
-  conftest.py             custom integrations on, pyghmi pointed at the fake BMCs, a set-up server
+  conftest.py             custom integrations on, sessions pointed at the fake BMCs, no network scan, a set-up server
   fake_bmc.py             the fake BMCs
   test_init.py            setup, unload, a BMC that's unreachable or refuses the login, the groups
   test_config_flow.py     adding a server, reauthentication, reconfigure, the Configure form, every error
+  test_discovery.py       the network scan, adding a found server, following a BMC to a new address (scan, DHCP)
   test_<platform>.py      sensor, binary_sensor, button, switch, select, number, event
   test_entity.py          the in-place entity ID change rule
   test_diagnostics.py     diagnostics, and that nothing in TO_REDACT survives
   test_dashboard.py       the Home Lab dashboard's model, settings and websocket
   test_client.py          the BMC client against the fake BMCs
-  test_pyghmi.py          the BMC client with the real pyghmi, against pyghmi's test BMC
+  test_decoders.py        sensor records and readings, event log entries, FRU data and the state tables
+  test_rmcp.py            the RMCP+ session against pyghmi's test BMC and a strict BMC, and the presence ping
   test_strings.py         names, labels, icons, the manifest and the dashboard's files
   test_release.py         the release scripts, version agreement, workflows, pinning and no telemetry
   frontend/               node --test files for the dashboard's helpers (no npm packages)

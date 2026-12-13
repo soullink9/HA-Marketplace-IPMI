@@ -1,5 +1,5 @@
 # Checks every push and pull request, weekly (to catch Home Assistant changes), and on demand: ruff, Home Assistant's
-# hassfest, and the tests and build (scripts/install.sh and scripts/check.sh, the same scripts Gitea runs).
+# hassfest, mypy, and the tests and build (scripts/install.sh and scripts/check.sh, the same scripts Gitea runs).
 # Everything here except hassfest can also be run locally; see CONTRIBUTING.md.
 name: CI
 
@@ -55,6 +55,22 @@ jobs:
           git init -q . && git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
       - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235 # master, 2026-11-23
+
+  types:
+    name: Strict typing (mypy)
+    runs-on: ubuntu-latest
+    steps:
+      # Plain git, not actions/checkout: on pull requests to a public repository, checkout sends GitHub a report
+      # with no way to turn it off (see docs/Privacy.md).
+      - name: Get the code
+        run: |
+          git init -q . && git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: scripts/install.sh types
+      - run: scripts/check.sh types
 
   tests:
     name: Tests (against fake BMCs), frontend tests and the build

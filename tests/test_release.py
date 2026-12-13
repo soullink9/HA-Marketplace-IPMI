@@ -447,7 +447,15 @@ def test_pinned():
     assert len(blocks) == len(listed) == len(pins), (
         f"requirements-ci.txt pins each package once, with hashes ({listed})"
     )
-    assert list(pins) == ["ruff"], f"requirements-ci.txt holds ruff only ({pins})"
+    assert list(pins) == [
+        "ruff",
+        "mypy",
+        "mypy-extensions",
+        "typing-extensions",
+        "pathspec",
+        "librt",
+        "ast-serialize",
+    ], f"requirements-ci.txt holds ruff, and mypy with what it installs ({pins})"
     install = (ROOT / "scripts" / "install.sh").read_text()
     assert "pip install --require-hashes --only-binary=:all: -r requirements-ci.txt" in install
     tests = (ROOT / "requirements_test.txt").read_text()
@@ -455,10 +463,13 @@ def test_pinned():
     listed = re.findall(r"^[\w-]+", tests, re.M)
     assert len(test_pins) == len(listed), f"requirements_test.txt pins every package exactly ({listed})"
     assert "pytest-homeassistant-custom-component" in test_pins
+    types = (ROOT / "requirements_types.txt").read_text()
+    assert re.findall(r"^[\w-]+", types, re.M) == ["homeassistant"], "mypy checks against Home Assistant alone"
+    assert re.search(r"^homeassistant==\d{4}\.\d+\.\d+$", types, re.M), "pinned exactly"
     manifest = json.loads((ROOT / "custom_components/ipmi/manifest.json").read_text())
-    assert [f"pyghmi=={test_pins.get('pyghmi')}"] == manifest["requirements"], (
-        f"the tests use pyghmi at the version manifest.json pins ({test_pins.get('pyghmi')}, {manifest['requirements']})"
-    )
+    # The integration talks IPMI itself (rmcp.py), so it needs nothing Home Assistant doesn't already have: that's
+    # what the quality scale's async-dependency rule asks of an integration with no asyncio library to use.
+    assert manifest["requirements"] == [], f"no requirements ({manifest['requirements']})"
 
 
 # --- workflows: bash everywhere, Gitea uses no actions, and pull requests never run actions/checkout ---------
@@ -479,3 +490,43 @@ def test_workflows():
         lines = script.read_text().splitlines()
         assert lines[0] == "#!/usr/bin/env bash" and "set -euo pipefail" in lines, script.name
         assert script.stat().st_mode & 0o111, f"{script.name} is executable"
+
+
+# --- the quality scale: every rule accounted for, and the manifest claims the tier they add up to ----------------
+QUALITY_RULES = {
+    "bronze": (
+        "action-setup appropriate-polling brands common-modules config-flow config-flow-test-coverage "
+        "dependency-transparency docs-actions docs-conditions docs-high-level-description "
+        "docs-installation-instructions docs-removal-instructions docs-triggers entity-event-setup entity-unique-id "
+        "has-entity-name runtime-data test-before-configure test-before-setup unique-config-entry"
+    ),
+    "silver": (
+        "action-exceptions config-entry-unloading docs-configuration-parameters docs-installation-parameters "
+        "entity-unavailable integration-owner log-when-unavailable parallel-updates reauthentication-flow test-coverage"
+    ),
+    "gold": (
+        "devices diagnostics discovery discovery-update-info docs-data-update docs-examples docs-known-limitations "
+        "docs-supported-devices docs-supported-functions docs-troubleshooting docs-use-cases dynamic-devices "
+        "entity-category entity-device-class entity-disabled-by-default entity-translations exception-translations "
+        "icon-translations reconfiguration-flow repair-issues stale-devices"
+    ),
+    "platinum": "async-dependency inject-websession strict-typing",
+}
+
+
+def test_quality_scale():
+    """quality_scale.yaml lists every rule (as of Home Assistant 2026.12's hassfest), each done or exempt with a
+    reason, and strict typing has no exemption, so the manifest can claim platinum."""
+    import yaml  # noqa: PLC0415  (Home Assistant's dependency; only this test reads YAML)
+
+    rules = yaml.safe_load((ROOT / "custom_components/ipmi/quality_scale.yaml").read_text())["rules"]
+    expected = {rule for names in QUALITY_RULES.values() for rule in names.split()}
+    assert set(rules) == expected, f"every rule, no others {sorted(set(rules) ^ expected)}"
+    for rule, status in rules.items():
+        if isinstance(status, dict):
+            assert status["status"] == "exempt" and status.get("comment"), f"{rule}: exempt, with the reason"
+        else:
+            assert status == "done", f"{rule}: done"
+    assert rules["strict-typing"] == "done"
+    manifest = json.loads((ROOT / "custom_components/ipmi/manifest.json").read_text())
+    assert manifest["quality_scale"] == "platinum"
