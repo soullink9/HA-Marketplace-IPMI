@@ -72,19 +72,23 @@ def device_info(coordinator: IpmiCoordinator) -> DeviceInfo:
     (The BIOS version is a sensor of its own: Home Assistant's device page has one firmware field, the BMC's.)
     """
     info = coordinator.client.info
-    device = DeviceInfo(
-        identifiers={(DOMAIN, server_id(coordinator))},
-        name=coordinator.config_entry.title,
-        configuration_url=bmc_url(coordinator.config_entry),
+    identifiers = {(DOMAIN, server_id(coordinator))}
+    name = coordinator.config_entry.title
+    configuration_url = bmc_url(coordinator.config_entry)
+    if info is None:
+        return DeviceInfo(identifiers=identifiers, name=name, configuration_url=configuration_url)
+    # Built whole: device infos are dataclasses now, and setting a field as an item is deprecated (an error from
+    # Home Assistant 2027.12).
+    return DeviceInfo(
+        identifiers=identifiers,
+        name=name,
+        configuration_url=configuration_url,
+        manufacturer=info.manufacturer,
+        model=info.model,
+        serial_number=info.serial,
+        sw_version=info.bmc_firmware,
+        connections={(CONNECTION_NETWORK_MAC, format_mac(info.mac_address))} if info.mac_address else set(),
     )
-    if info is not None:
-        device["manufacturer"] = info.manufacturer
-        device["model"] = info.model
-        device["serial_number"] = info.serial
-        device["sw_version"] = info.bmc_firmware
-        if info.mac_address:
-            device["connections"] = {(CONNECTION_NETWORK_MAC, format_mac(info.mac_address))}
-    return device
 
 
 class IpmiBaseEntity(CoordinatorEntity[IpmiCoordinator]):

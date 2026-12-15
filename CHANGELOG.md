@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026.12.14
+
+- **No more DeviceInfo warnings in the log.** IPMI set the server's manufacturer, model, serial number, firmware
+  and MAC address on its device info one field at a time, which Home Assistant now deprecates (device infos are
+  dataclasses, and it stops working in 2027.12). It now builds the device info with every field at once. The device
+  page shows the same details as before.
+
+### Repository
+
+- `tests/test_entity.py` sets the server up with a device info that fails if a field is set as an item, so this
+  is caught on the Home Assistant the tests run on, which doesn't warn yet.
+
 ## 2026.12.13
 
 IPMI now meets Home Assistant's Platinum quality scale. Every rule is recorded in
