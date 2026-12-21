@@ -10,3 +10,8 @@ home-assistant-frontend==20260930.5
 # A second IPMI implementation for test_rmcp.py: its fake BMC (pyghmi.cmd.fakebmc) checks that IPMI's own RMCP+ code
 # logs in and talks to a BMC that wasn't written alongside it. Tests only: the integration needs nothing installed.
 pyghmi==1.6.20
+# Home Assistant 2026.10.4 pins these in its package_constraints.txt, which pip doesn't apply on its own: without them
+# pip installs habluetooth 10, whose util module has no recover_adapter, and the plugin's bluetooth fixture fails every
+# test (the scheduled CI run of 2026-12-21). Drop them with the bump above.
+habluetooth==7.1.2
+bleak==3.0.2

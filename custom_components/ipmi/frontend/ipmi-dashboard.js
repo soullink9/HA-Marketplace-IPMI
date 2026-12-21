@@ -264,7 +264,9 @@ const STYLE = `
   .menu .items button { display: flex; width: 100%; gap: 10px; align-items: center; border: 0; background: none; padding: 8px 10px; border-radius: 6px; text-align: left; }
   .menu .items button:hover { background: var(--ipmi-surface); }
   .menu .items ha-icon { --mdc-icon-size: 18px; }
-  .grid { display: grid; gap: var(--ipmi-gap); }
+  /* One column unless a grid says otherwise; minmax(0, ...) and min-width: 0 let a chart shrink to a phone's width */
+  .grid { display: grid; gap: var(--ipmi-gap); grid-template-columns: minmax(0, 1fr); }
+  .grid > *, .chart-card { min-width: 0; }
   .empty { padding: 24px; text-align: center; color: var(--ipmi-muted); }
   .kv { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-size: .9rem; align-items: center; }
   .kv .k { color: var(--ipmi-muted); display: flex; gap: 8px; align-items: center; }
@@ -1032,7 +1034,7 @@ class IpmiAppsCard extends IpmiCard {
     const appCpu = apps.map((a) => numberOf(hass, a.cpu)).filter((v) => v !== null);
     const appMem = apps.map((a) => inBase(hass, a.memory)).filter((v) => v !== null);
 
-    const header = `<div class="tiles compact" style="grid-template-columns:minmax(260px,1.6fr) repeat(auto-fit,minmax(140px,1fr))">
+    const header = `<div class="tiles compact apphead">
       <ha-card class="tile"><ha-icon class="info" icon="mdi:cube-outline" style="--mdc-icon-size:52px"></ha-icon><div>
         <div class="value" style="font-size:1.5rem">Homelab Applications</div><div class="sub" style="white-space:normal">${esc(t.name)} | Containerized Services | All-in-one View</div>
         <div class="row" style="margin-top:8px;gap:6px"><button class="btn small" data-action="open" data-url="${esc(t.web_url || "")}" ${t.web_url ? "" : "disabled"}><ha-icon icon="mdi:open-in-new"></ha-icon>TrueNAS</button>
@@ -1116,7 +1118,10 @@ class IpmiAppsCard extends IpmiCard {
   css() {
     return `.layout { display: grid; grid-template-columns: 220px minmax(0, 1fr) 320px; gap: var(--ipmi-gap); align-items: start; }
       @media (max-width: 1300px) { .layout { grid-template-columns: 200px minmax(0, 1fr); } .layout > :last-child { grid-column: 1 / -1; } }
-      @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } }
+      @media (max-width: 800px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+      .layout > * { min-width: 0; }
+      .apphead { grid-template-columns: minmax(260px, 1.6fr) repeat(auto-fit, minmax(140px, 1fr)); }
+      @media (max-width: 700px) { .apphead { grid-template-columns: repeat(2, minmax(0, 1fr)); } .apphead > :first-child { grid-column: 1 / -1; } }
       .side { display: flex; width: 100%; align-items: center; gap: 10px; border: 0; background: none; padding: 9px 10px; border-radius: 8px; text-align: left; }
       .side.on { background: color-mix(in srgb, var(--ipmi-accent) 15%, transparent); color: var(--ipmi-accent); }
       .side ha-icon { --mdc-icon-size: 20px; }

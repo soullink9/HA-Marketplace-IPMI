@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026.12.21
+
+- **The Home Lab dashboard fits a phone.** A history graph drawn wide, for example before the phone was turned
+  upright, kept its column that wide, so the Overview's and a server's graphs ran off the right edge with their last
+  times and legend cut off. The graphs now shrink to the screen and redraw to fit. On the Applications tab, the
+  totals at the top need less room than a phone has: below 700 pixels they show two to a row, under the full-width
+  Homelab Applications tile, instead of running off the edge.
+
+### Repository
+
+- `tests/test_strings.py` checks that the dashboard's grids can shrink below their content.
+- `requirements_test.txt` pins habluetooth 7.1.2 and bleak 3.0.2, as Home Assistant 2026.10.4 does: habluetooth 10
+  made every test fail at setup, which is why the scheduled CI run of 2026-12-21 failed.
+
 ## 2026.12.14
 
 - **No more DeviceInfo warnings in the log.** IPMI set the server's manufacturer, model, serial number, firmware

@@ -157,6 +157,11 @@ def test_dashboard_files():
     # A redraw updates the cards in place; rebuilding them restarts the history charts and reloads every icon
     assert "shadowRoot.innerHTML =" not in script, "ipmi-dashboard.js: redraws update in place"
     assert "morphChildren(this.shadowRoot" in script, "ipmi-dashboard.js: redraws go through morphChildren"
+    # On a phone, a grid column must be able to shrink below its content, or a history graph drawn wider (before the
+    # phone turned, say) keeps the column too wide and is cut off at the screen's edge
+    assert "grid-template-columns: minmax(0, 1fr); }" in script, "ipmi-dashboard.js: .grid's column can shrink"
+    assert ".grid > *, .chart-card { min-width: 0; }" in script, "ipmi-dashboard.js: grid items can shrink"
+    assert "minmax(260px" not in script.split(".apphead {")[0], "ipmi-dashboard.js: no fixed-width tiles inline"
 
 
 def test_app_categories():
