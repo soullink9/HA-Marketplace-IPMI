@@ -12,11 +12,11 @@ pyproject.toml            ruff, pytest and mypy settings
 requirements-ci.txt       ruff and mypy, pinned by version and hash
 requirements_test.txt     the test dependencies, pinned exactly
 requirements_types.txt    the Home Assistant mypy checks against (the newest)
-docs/                     every other page; docs/images/ has the logo, screenshots and icon.svg (the icon's source)
+docs/                     every other page; docs/images/ has the logo and icon.svg (the icon's source)
 scripts/                  install.sh and check.sh (what CI runs), and the release helpers
 .gitea/workflows/         tests and releases on Gitea, the main copy (no GitHub needed)
 .github/workflows/        GitHub's checks (CI with hassfest, the Marketplace's Validate) and its copy of each release
-tests/                    pytest with a real Home Assistant, plus tests/frontend/ for the dashboard (see Testing)
+tests/                    pytest with a real Home Assistant (see Testing)
 custom_components/ipmi/
 ├── __init__.py                 setup and unload, the low-privilege repair issue
 ├── manifest.json               metadata (no requirements), the DHCP matcher and the version number
@@ -33,9 +33,8 @@ custom_components/ipmi/
 ├── sensor.py binary_sensor.py button.py switch.py select.py number.py event.py
 ├── config_flow.py              setup, discovery and DHCP, reauth, reconfigure, the Configure form
 ├── diagnostics.py              Download diagnostics (redacted)
-├── dashboard.py                the Home Lab dashboard: serves frontend/, its websocket commands and its model
+├── dashboard.py                the data behind the Home Lab dashboard: its websocket commands and model
 ├── app_categories.py           the Applications tab's built-in app categories
-├── frontend/                   ipmi-dashboard.js (the cards and strategy), ipmi-helpers.js (pure helpers), server.svg
 ├── translations/en.json        every name, label and message
 ├── icons.json                  entity icons, by translation key
 ├── brand/                      integration icon (256 and 512 px)
@@ -89,6 +88,13 @@ DCMI 1.5 section 6.6.1. The ASRock Rack fan commands are described in [ASRock Ra
 - Every entity opts in to Home Assistant 2026.11's in-place entity ID change (`async_entity_id_changed` on the base
   entity, and on each class with its own `async_added_to_hass`); `tests/test_entity.py` checks the rule.
 
+## The Home Lab dashboard
+
+The dashboard's cards live in [their own repository](https://github.com/soullink9/HA-Marketplace-IPMI-Dashboard), installed
+separately. `dashboard.py` answers them with two websocket commands: `ipmi/dashboard` (the model) and
+`ipmi/dashboard/truenas_url`. Either project can be the newer one on someone's Home Assistant, so add to the model
+rather than rename or remove anything in it; `tests/test_dashboard.py` checks the keys the cards read.
+
 ## Home Assistant's quality scale
 
 The quality scale's rules are the checklist for reviews. Where IPMI deliberately differs:
@@ -117,8 +123,8 @@ The quality scale's rules are the checklist for reviews. Where IPMI deliberately
 ## Testing
 
 ```bash
-scripts/install.sh all                  # ruff, the test dependencies, and Node if missing
-scripts/check.sh all                    # ruff, pytest, node --test, and building ipmi.zip
+scripts/install.sh all                  # ruff and the test dependencies
+scripts/check.sh all                    # ruff, pytest, and building ipmi.zip
 ```
 
 The tests run a real Home Assistant (pytest-homeassistant-custom-component) against fake BMCs: `fake_bmc.py` models
@@ -136,8 +142,8 @@ scripts/check.sh types                  # mypy's strict type check
 
 | File | What it does |
 |---|---|
-| `scripts/install.sh` | Installs ruff and mypy (hashed) and, for the tests, requirements_test.txt and Node; for the type check, requirements_types.txt |
-| `scripts/check.sh` | ruff, pytest, the frontend tests, building the zip, and (`types`) mypy: every check, the same on Gitea, GitHub and by hand |
+| `scripts/install.sh` | Installs ruff and mypy (hashed) and, for the tests, requirements_test.txt; for the type check, requirements_types.txt |
+| `scripts/check.sh` | ruff, pytest, building the zip, and (`types`) mypy: every check, the same on Gitea, GitHub and by hand |
 | `scripts/build_package.py` | Builds `dist/ipmi.zip` byte for byte the same every time, then checks it |
 | `scripts/check_package.py` | Checks the zip installs as `custom_components/ipmi/`, at the manifest's version, with the brand icon |
 | `scripts/release_notes.py` | Checks the tag against the manifest and CHANGELOG.md, and writes the release notes |

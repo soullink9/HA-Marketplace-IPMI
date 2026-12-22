@@ -71,7 +71,8 @@ keeps the name.
 **Use an Administrator.** If the BMC gives the user a lower role, the server still works, and a repair under
 **Settings → System → Repairs** says which controls won't.
 
-Next: [Settings](Settings.md) to choose what each server shows.
+Next: [Settings](Settings.md) to choose what each server shows, and, if you'd like a ready-made dashboard,
+[IPMI Dashboard](https://github.com/soullink9/HA-Marketplace-IPMI-Dashboard).
 
 ## Updating
 
@@ -79,7 +80,8 @@ Next: [Settings](Settings.md) to choose what each server shows.
   when the Marketplace asks (it offers the restart as a repair). The [changelog](../CHANGELOG.md) says what changed.
 - **By hand:** replace the whole `/config/custom_components/ipmi/` folder with the new release's and restart.
 
-Your servers, settings and entities stay as they are.
+Your servers, settings and entities stay as they are. Updating from 2026.12.21 or earlier, the Home Lab dashboard is no
+longer built in: see [The Home Lab dashboard](Dashboards-and-Automations.md#the-home-lab-dashboard).
 
 ## Removing
 

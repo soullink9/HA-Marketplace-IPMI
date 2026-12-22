@@ -45,7 +45,8 @@ server gets hot: your automation has to. Read [ASRock Rack](ASRock-Rack.md) firs
 
 ## Dashboard
 
-What the [Home Lab dashboard](Dashboards-and-Automations.md) shows for this server (folded away under **Dashboard**). All optional:
+What the [Home Lab dashboard](Dashboards-and-Automations.md) shows for this server (folded away under **Home Lab
+dashboard**). The dashboard is a separate install; without it, only BMC web page does anything. All optional:
 leave a field empty to use what IPMI reads itself.
 
 | Option | Default | What it does |
@@ -59,7 +60,7 @@ leave a field empty to use what IPMI reads itself.
 | Uptime | Empty: the dashboard shows — | A sensor with the operating system's uptime (a duration, or the time it booted); the BMC can't tell |
 | Location | The device's area | Shown on the server's tab |
 | Asset tag | The board's own asset tag | Shown on the server's tab |
-| Picture | IPMI's server drawing | The server's picture, as a path Home Assistant serves, such as `/local/srv-01.png` (put the file in `/config/www/`). Pictures from other sites aren't accepted, so the dashboard never loads anything from the internet |
+| Picture | A server drawing | The server's picture, as a path Home Assistant serves, such as `/local/srv-01.png` (put the file in `/config/www/`). Pictures from other sites aren't accepted, so the dashboard never loads anything from the internet |
 
 Like every setting here, saving reloads this server's entry; the dashboard picks the change up the next time it
 opens.

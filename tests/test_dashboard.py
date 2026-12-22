@@ -9,6 +9,12 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.ipmi import dashboard
 from custom_components.ipmi.const import DOMAIN
 
+SERVER_KEYS = """
+    entry_id device_id name host bmc_url order web_url online manufacturer model serial bmc_firmware bios_version
+    ipmi_version ip_address mac_address asset_tag location picture entities temperatures fans voltages power_readings
+    status chassis fan_duty fan_controls events settings_url
+"""
+
 
 async def test_model(hass: HomeAssistant, loaded: MockConfigEntry) -> None:
     """IPMI's own data by default, and hidden entities stay on (only disabled ones drop out)."""
@@ -16,7 +22,7 @@ async def test_model(hass: HomeAssistant, loaded: MockConfigEntry) -> None:
     for item in er.async_entries_for_config_entry(registry, loaded.entry_id):
         registry.async_update_entity(item.entity_id, hidden_by=er.RegistryEntryHider.USER)
     model = dashboard.dashboard_model(hass)
-    assert len(model["servers"]) == 1 and not model["created"]
+    assert len(model["servers"]) == 1
     server = model["servers"][0]
     entities = server["entities"]
     assert entities["power_on"] == f"button.{PREFIX}_power_on"
@@ -29,6 +35,13 @@ async def test_model(hass: HomeAssistant, loaded: MockConfigEntry) -> None:
     assert any(fan["name"] == "FAN1" for fan in server["fan_duty"])
     assert server["fan_controls"] == [], "no fan controls while the Fan control group is hidden"
     assert any(limit.get("upper_critical") == 70 for limit in server["temperatures"])
+
+
+async def test_keys_the_dashboard_reads(hass: HomeAssistant, loaded: MockConfigEntry) -> None:
+    """The dashboard is released separately, so what it already reads can't be renamed or removed."""
+    model = dashboard.dashboard_model(hass)
+    assert {"servers", "truenas"} <= set(model)
+    assert set(SERVER_KEYS.split()) <= set(model["servers"][0]), set(SERVER_KEYS.split()) - set(model["servers"][0])
 
 
 async def test_settings(hass: HomeAssistant, loaded: MockConfigEntry) -> None:
@@ -71,12 +84,8 @@ async def test_websocket(hass: HomeAssistant, loaded: MockConfigEntry, hass_ws_c
 
 
 async def test_websocket_settings(hass: HomeAssistant, loaded: MockConfigEntry, hass_ws_client) -> None:
-    """The cards record that they made the dashboard, and save (or clear) a TrueNAS web address."""
+    """The cards save (or clear) a TrueNAS web address."""
     client = await hass_ws_client(hass)
-    await client.send_json_auto_id({"type": f"{DOMAIN}/dashboard/created", "url_path": "homelab"})
-    assert (await client.receive_json())["result"] == {"created": True}
-    assert dashboard.dashboard_model(hass)["created"]
-
     url = {"type": f"{DOMAIN}/dashboard/truenas_url", "entry_id": "nas"}
     await client.send_json_auto_id({**url, "url": "ftp://nas"})
     reply = await client.receive_json()

@@ -13,8 +13,6 @@
     "network"
   ],
   "dependencies": [
-    "frontend",
-    "http",
     "network",
     "websocket_api"
   ],
@@ -29,5 +27,5 @@
   "issue_tracker": "https://github.com/soullink9/HA-Marketplace-IPMI/issues",
   "quality_scale": "platinum",
   "requirements": [],
-  "version": "2026.12.21"
+  "version": "2026.12.21.2"
 }

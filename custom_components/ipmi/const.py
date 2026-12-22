@@ -15,7 +15,7 @@ DEFAULT_SCAN_INTERVAL = 30  # seconds; a full sensor read is one request per sen
 MIN_SCAN_INTERVAL = 10
 MAX_SCAN_INTERVAL = 3600
 
-# The Configure form's Homelab dashboard section: what the dashboard shows for this server where IPMI has no data
+# The Configure form's Home Lab dashboard section: what the dashboard shows for this server where IPMI has no data
 # of its own (or the user has a better source). Every field is optional.
 CONF_DASHBOARD = "dashboard"
 CONF_SHOW_ON_DASHBOARD = "show_on_dashboard"

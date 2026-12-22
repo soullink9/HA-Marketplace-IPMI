@@ -96,7 +96,7 @@ jobs:
         run: scripts/install.sh all
 
       # The asset keeps the same name in every release: .../releases/latest/download/ipmi.zip relies on it.
-      - name: Lint, tests, frontend tests, and build ipmi.zip
+      - name: Lint, tests, and build ipmi.zip
         run: scripts/check.sh all
 
       - name: Publish

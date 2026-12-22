@@ -80,7 +80,7 @@
         "sections": {
           "dashboard": {
             "name": "Home Lab dashboard",
-            "description": "What the Home Lab dashboard shows for this server. Leave a field empty to use what IPMI reads itself.",
+            "description": "What the Home Lab dashboard shows for this server. The dashboard is a separate install (IPMI Dashboard); without it, these do nothing except set the device page's link. Leave a field empty to use what IPMI reads itself.",
             "data": {
               "show_on_dashboard": "Show on the Home Lab dashboard",
               "order": "Position",

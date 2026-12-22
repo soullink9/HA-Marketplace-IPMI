@@ -14,18 +14,9 @@ Home Assistant already has; neither contacts anything else.
 
 ### The Home Lab dashboard
 
-The [Home Lab dashboard](Dashboards-and-Automations.md)'s cards are served by your own Home Assistant from the
-integration's folder. They load nothing from other sites (no fonts, scripts, images or libraries) and send nothing
-anywhere: everything they show comes from your Home Assistant, and a test checks their files hold no address on
-another site. A server's picture must be a path your Home Assistant serves (`/local/...`).
-
-The one thing the dashboard shows that it doesn't choose itself is each app's icon on the Applications tab: that is
-the picture TrueNAS Apps gives its update entities (as the update entity shows it everywhere in Home Assistant),
-which comes from the app's catalog entry in TrueNAS. For catalog apps that is usually an address on TrueNAS's own
-site, so your browser fetches the icon from there, just as it does wherever Home Assistant shows that update entity.
-An app with no icon gets a plain app symbol instead.
-
-The dashboard remembers your Cards/List choices in your browser's local storage; they never leave the browser.
+The optional [Home Lab dashboard](https://github.com/soullink9/HA-Marketplace-IPMI-Dashboard) is a separate install with
+its own [Privacy](https://github.com/soullink9/HA-Marketplace-IPMI-Dashboard/blob/main/docs/Privacy.md) page. IPMI only
+answers it, over Home Assistant's own connection, and only for administrators.
 
 ### The documentation
 
@@ -34,7 +25,7 @@ my.home-assistant.io (Home Assistant's own site). Viewing the README on GitHub o
 
 ## Telemetry
 
-None, anywhere in the project: not in the integration, its library, the dashboard, the tests or CI. Tools whose
+None, anywhere in the project: not in the integration, the tests or CI. Tools whose
 telemetry or update checks are on by default are switched off in every workflow, and `tests/test_release.py` fails
 if a workflow leaves one out:
 
@@ -45,7 +36,6 @@ if a workflow leaves one out:
 | `actions/checkout` on pull requests to a public repository | Sends GitHub a report with no way to turn it off, so the workflows that run on pull requests fetch the code with plain `git` instead |
 | hassfest, the HACS action, `actions/setup-python`, ruff | Checked: no telemetry |
 | pytest-homeassistant-custom-component and what it installs (Home Assistant, pytest and its plugins) | Checked: the tests run offline, and the test plugin blocks network access |
-| Node's test runner (`node --test`) | Checked: no telemetry; no npm packages are used |
 
 ## Security
 
@@ -59,6 +49,6 @@ if a workflow leaves one out:
   [Installation](Installation.md#2-get-the-bmc-ready)).
 - **Commands.** The integration only sends the standard IPMI commands, and on ASRock Rack boards the fan commands
   documented in [ASRock Rack](ASRock-Rack.md); never an OEM command it doesn't know is safe.
-- **Dashboard.** Only administrators can open the Home Lab dashboard and the data behind it. Addresses typed into
+- **Dashboard.** Only administrators get the data behind the Home Lab dashboard. Addresses typed into
   Configure must be `http://` or `https://` web pages; pictures must be served by your Home Assistant.
 - **Reporting a vulnerability:** see [SECURITY.md](../SECURITY.md).

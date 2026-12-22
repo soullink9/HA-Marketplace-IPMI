@@ -1,31 +1,25 @@
-"""The Homelab dashboard: IPMI's own cards, served by Home Assistant from this folder, and what they show.
+"""What the Home Lab dashboard shows: the data behind it. The dashboard itself is a project of its own, installed
+separately (https://github.com/soullink9/HA-Marketplace-IPMI-Dashboard); without it, nothing here is ever asked for.
 
-- frontend/ipmi-dashboard.js holds the cards and a dashboard strategy (custom:ipmi-homelab) that lays the dashboard
-  out from whatever exists each time it opens: an Overview tab, one tab per server, and an Applications tab when
-  TrueNAS Apps is set up. It's served from /ipmi_dashboard/ and loaded on every page of Home Assistant's own
-  frontend; it loads nothing from other sites and sends nothing anywhere.
-- The websocket command ipmi/dashboard gives the cards their model: each server's details and its entities sorted
+- The websocket command ipmi/dashboard gives its cards their model: each server's details and its entities sorted
   by what they are (power, temperatures, fans, controls...), and TrueNAS Apps' apps and system entities. Entities
   that are disabled or in a group hidden in Configure aren't in it, so the dashboard shows only what's there.
   Entities hidden in Home Assistant (to keep them off its automatic dashboards) are still in it.
-- The dashboard itself (Settings > Dashboards > Home Lab, admins only) is created once, by the frontend the first
-  time an admin opens Home Assistant after IPMI is set up, through the same public calls the Dashboards page uses.
-  If the user deletes it, it isn't created again.
+- ipmi/dashboard/truenas_url saves the address the Applications tab opens TrueNAS's web UI at.
+
+The two are released separately, so keep these commands and the model's keys working for dashboards already
+installed: add to them rather than rename or remove.
 """
 
-from pathlib import Path
 import re
 from typing import Any
 
 from homeassistant.components import websocket_api
-from homeassistant.components.frontend import add_extra_js_url
-from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.helpers.storage import Store
-from homeassistant.loader import async_get_integration
 from homeassistant.util import slugify
 
 from .app_categories import ICONS, ORDER, app_category
@@ -51,8 +45,6 @@ from .const import (
 )
 from .entity import bmc_url, reading_group, server_id, web_address
 
-URL_BASE = "/ipmi_dashboard"
-FRONTEND = Path(__file__).parent / "frontend"
 STORE_KEY = f"{DOMAIN}.dashboard"
 STORE_VERSION = 1
 DATA_STORE = f"{DOMAIN}_dashboard_store"
@@ -107,14 +99,10 @@ SYSTEM_KINDS = ("cpu", "memory_usage", "memory_used", "zfs_cache", "update")
 
 
 async def async_setup_dashboard(hass: HomeAssistant) -> None:
-    """Serve the cards, load them on every page, and answer their questions."""
-    version = (await async_get_integration(hass, DOMAIN)).version
-    await hass.http.async_register_static_paths([StaticPathConfig(URL_BASE, str(FRONTEND), cache_headers=True)])
-    add_extra_js_url(hass, f"{URL_BASE}/ipmi-dashboard.js?v={version}")  # the version makes browsers fetch a new one
+    """Load what the dashboard saved, and answer its cards' questions."""
     store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, STORE_KEY)
     hass.data[DATA_STORE] = (store, await store.async_load() or {})
     websocket_api.async_register_command(hass, ws_dashboard)
-    websocket_api.async_register_command(hass, ws_dashboard_created)
     websocket_api.async_register_command(hass, ws_truenas_url)
 
 
@@ -124,19 +112,6 @@ async def async_setup_dashboard(hass: HomeAssistant) -> None:
 def ws_dashboard(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """The dashboard's model (admins only, like the dashboard: it has the power controls)."""
     connection.send_result(msg["id"], dashboard_model(hass))
-
-
-@websocket_api.require_admin
-@websocket_api.websocket_command({"type": "ipmi/dashboard/created", "url_path": str})
-@websocket_api.async_response
-async def ws_dashboard_created(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
-) -> None:
-    """The frontend made the dashboard: don't make it again, even if the user deletes it."""
-    store, state = hass.data[DATA_STORE]
-    state.update({"created": True, "url_path": msg["url_path"]})
-    await store.async_save(state)
-    connection.send_result(msg["id"], {"created": True})
 
 
 @websocket_api.require_admin
@@ -176,7 +151,7 @@ def dashboard_model(hass: HomeAssistant) -> dict[str, Any]:
         for entry in hass.config_entries.async_entries(TRUENAS)
         if entry.state is ConfigEntryState.LOADED and (model := truenas_model(hass, entry))
     ]
-    return {"created": bool(state.get("created")), "servers": servers, "truenas": truenas}
+    return {"servers": servers, "truenas": truenas}
 
 
 def _truenas_url(entry: Any) -> str | None:

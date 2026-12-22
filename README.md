@@ -28,9 +28,8 @@ boards. Built for home labs: it was made for, and tested with, an ASRock Rack X5
   Clear event log button.
 - **Advanced controls**: the next boot device, what to do after a power cut, the identify LED, and restarting the BMC.
 - **Fan control on ASRock Rack boards**: fan mode and a duty control for each fan header, off until you choose it.
-- **A Home Lab dashboard**, created for you (admins only): every server at a glance, a tab per server, and your
-  TrueNAS apps when [TrueNAS Apps](https://github.com/soullink9/HA-Marketplace-TrueNAS-Apps) is set up. It follows
-  your light or dark theme and loads nothing from the internet.
+- **An optional Home Lab dashboard**: every server at a glance, a tab per server, and your TrueNAS apps. It's a
+  separate install, so take it or leave it: [get the dashboard](#the-home-lab-dashboard).
 - **Finds your servers**: BMCs on your network show up under Discovered, and a server whose BMC gets a new address
   from DHCP is followed there.
 - Setup and settings are done entirely in the UI, with no YAML, API keys or extra packages: the integration talks
@@ -41,7 +40,16 @@ and notifications. Choose which groups of entities to show in **Configure**. Thi
 straight to your servers' BMCs, so try the power buttons and fan control on a server where an unexpected shutdown
 does no harm before you rely on them.
 
-![The Home Lab dashboard](docs/images/dashboard-overview.png)
+## The Home Lab dashboard
+
+Want a ready-made dashboard for your servers? Get
+**[IPMI Dashboard](https://github.com/soullink9/HA-Marketplace-IPMI-Dashboard)** from the Marketplace (type
+**Dashboard**) or from the **Dashboard cards** tab of
+[Gitea Marketplace](https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace), then add it under **Settings →
+Dashboards → Add dashboard → Home Lab (IPMI)**. IPMI works fully without it.
+
+**Updating from 2026.12.21 or earlier?** The dashboard used to be built in. Install IPMI Dashboard before you update
+IPMI, and the Home Lab dashboard you have carries on as it is.
 
 ## Supported devices
 
@@ -63,7 +71,7 @@ supported.
    ([Installation](docs/Installation.md) shows how). Then go to Settings → Devices & services → Add integration →
    **IPMI**, and enter the BMC's address and login. Repeat for each server.
 3. **Configure.** Open the integration and choose **Configure** on a server to set how often it's read, which groups
-   of entities to show (fan control is off until you turn it on), and what the Home Lab dashboard shows for it. The
+   of entities to show (fan control is off until you turn it on), and what the optional Home Lab dashboard shows for it. The
    [Settings](docs/Settings.md) page explains each option.
 
 ## Documentation
@@ -75,7 +83,7 @@ The other pages here cover everything else:
 | [Installation](docs/Installation.md) | Getting the BMC ready, installing, adding a server, updating and removing |
 | [Settings](docs/Settings.md) | Every option on the Configure form, with its default |
 | [Entities](docs/Entities.md) | Every entity, grouped by type, with entity ID examples, units and attributes |
-| [Dashboards and Automations](docs/Dashboards-and-Automations.md) | The Home Lab dashboard, and example automations |
+| [Dashboards and Automations](docs/Dashboards-and-Automations.md) | Where to get the Home Lab dashboard, and example automations |
 | [How the Numbers Work](docs/How-the-Numbers-Work.md) | Where each value comes from: health, power draw, energy, fan duty |
 | [ASRock Rack](docs/ASRock-Rack.md) | Fan control, and what the X570D4U-2L2T's BMC offers |
 | [Troubleshooting](docs/Troubleshooting.md) | Debug logging, common questions and known issues |
@@ -99,8 +107,8 @@ The [Development](docs/Development.md) page explains where things live and how i
 
 The integration talks to BMCs with its own IPMI code, written for this project from the IPMI 2.0 specification. Its
 tests check that code against the test BMC of **[pyghmi](https://opendev.org/x/pyghmi)**, OpenStack's IPMI library
-(Apache License 2.0), which earlier versions used. The Home Lab dashboard's built-in app categories
-include the app names and sections of the **[awesome-selfhosted](https://github.com/awesome-selfhosted/awesome-selfhosted)**
+(Apache License 2.0), which earlier versions used. The app categories it gives the Home Lab
+dashboard include the app names and sections of the **[awesome-selfhosted](https://github.com/awesome-selfhosted/awesome-selfhosted)**
 list, licensed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
 
 This project is not affiliated with or endorsed by ASRock Rack, the OpenStack project, TrueNAS (iXsystems) or the

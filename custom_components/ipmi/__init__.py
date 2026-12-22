@@ -10,7 +10,7 @@ One config entry per server. File layout:
   config_flow.py    setup, reauthentication, reconfiguring, and the Configure (options) form
   discovery.py      finds BMCs on the local network (config_flow.py takes it from there)
   diagnostics.py    the Download diagnostics file
-  dashboard.py      the Homelab dashboard: serves frontend/ (IPMI's own cards) and tells them what to show
+  dashboard.py      what the Home Lab dashboard (installed separately) shows: its websocket commands
 """
 
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME, Platform
@@ -40,7 +40,7 @@ PLATFORMS = [
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Serve the Homelab dashboard's cards (once, for every server), and start looking for BMCs."""
+    """Answer the Home Lab dashboard (once, for every server), and start looking for BMCs."""
     await async_setup_dashboard(hass)
     async_setup_discovery(hass)
     return True

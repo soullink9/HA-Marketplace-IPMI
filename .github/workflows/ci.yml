@@ -73,7 +73,7 @@ jobs:
       - run: scripts/check.sh types
 
   tests:
-    name: Tests (against fake BMCs), frontend tests and the build
+    name: Tests (against fake BMCs) and the build
     runs-on: ubuntu-latest
     steps:
       # Plain git, not actions/checkout: on pull requests to a public repository, checkout sends GitHub a report

@@ -149,7 +149,7 @@ class SdrEntity(IpmiBaseEntity):
         reading = self.reading
         if reading is None:
             return {}
-        # plus the limits the BMC checks it against (upper_critical...), which the Homelab dashboard shows
+        # plus the limits the BMC checks it against (upper_critical...), which the Home Lab dashboard shows
         return {
             "sensor_type": reading.sensor_type,
             "health": reading.health,

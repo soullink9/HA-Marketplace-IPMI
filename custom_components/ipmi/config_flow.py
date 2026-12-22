@@ -96,7 +96,7 @@ OPTIONS_SCHEMA = probatio.Schema(
         probatio.Required(CONF_GROUPS, default=DEFAULT_GROUPS): SelectSelector(
             SelectSelectorConfig(options=GROUPS, multiple=True, translation_key=CONF_GROUPS)
         ),
-        # The Homelab dashboard: where to take what IPMI can't read (each falls back to IPMI's own data)
+        # The Home Lab dashboard: where to take what IPMI can't read (each falls back to IPMI's own data)
         probatio.Required(CONF_DASHBOARD): section(
             probatio.Schema(
                 {

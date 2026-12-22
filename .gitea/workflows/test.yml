@@ -1,4 +1,4 @@
-# Runs every check on each push and pull request, on your own Gitea runner: lint, the tests, the frontend tests,
+# Runs every check on each push and pull request, on your own Gitea runner: lint, the tests,
 # building the release zip, and mypy's type check (scripts/install.sh and scripts/check.sh, the same scripts GitHub's CI runs).
 #
 # It uses no actions: actions/checkout, setup-python and the like are downloaded from GitHub, so a GitHub outage
@@ -56,10 +56,10 @@ jobs:
           git checkout -q FETCH_HEAD
           git log -1 --format='Testing %h %s'
 
-      - name: Install what the checks need (PyPI, and Node from Debian)
+      - name: Install what the checks need (PyPI)
         run: scripts/install.sh all
 
-      - name: Lint, tests, frontend tests, and build ipmi.zip
+      - name: Lint, tests, and build ipmi.zip
         run: scripts/check.sh all
 
   types:

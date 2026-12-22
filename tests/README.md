@@ -1,12 +1,12 @@
 # Tests
 
-pytest, with a real Home Assistant in the test process (pytest-homeassistant-custom-component), against fake BMCs;
-plus Node's own test runner for the dashboard's helpers. Nothing touches the network. From the repository root, in a
+pytest, with a real Home Assistant in the test process (pytest-homeassistant-custom-component), against fake BMCs.
+Nothing touches the network. From the repository root, in a
 Python 3.14 environment:
 
 ```sh
-scripts/install.sh all     # requirements-ci.txt (ruff), requirements_test.txt, and Node if missing
-scripts/check.sh all       # ruff, pytest, node --test tests/frontend/*.test.mjs, building ipmi.zip
+scripts/install.sh all     # requirements-ci.txt (ruff) and requirements_test.txt
+scripts/check.sh all       # ruff, pytest, building ipmi.zip
 ```
 
 Or just `pytest`, or `pytest tests/test_sensor.py`. `requirements_test.txt` says which Home Assistant the tests run on.
@@ -31,8 +31,7 @@ Or just `pytest`, or `pytest tests/test_sensor.py`. `requirements_test.txt` says
 | `test_client.py` | The BMC client: reading both boards, the event log, ASRock fan control (scale, steps, the 20 % floor), power and chassis commands, limits, wrong logins, a BMC that disappears |
 | `test_decoders.py` | Sensor records (full, compact, shared), conversions and readings, thresholds, event log entries (threshold, discrete, OEM), FRU headers, the state tables |
 | `test_rmcp.py` | The RMCP+ session against pyghmi's test BMC (a separate process on 127.0.0.1, both cipher suites, a wrong password), against a strict in-process BMC (fallbacks, refusals, a bad RAKP 4, a lost reply), the packet helpers, and the presence ping |
-| `test_strings.py` | Every entity has a name and icon, every option and error has text, nothing unused, no URL in translations; the manifest; no remote images in the docs (except the README's two badges); the dashboard's files load nothing from other sites |
+| `test_strings.py` | Every entity has a name and icon, every option and error has text, nothing unused, no URL in translations; the manifest; no remote images in the docs (except the README's two badges) |
 | `test_release.py` | The release scripts (against a fake Gitea), the date version and tag pattern, the minimum Home Assistant everywhere, the workflows' rules, pinning, and no telemetry |
-| `frontend/ipmi-helpers.test.mjs` | The dashboard's formatting and status helpers |
 
 None of these prove it works with a real BMC: try changes on a real server too.

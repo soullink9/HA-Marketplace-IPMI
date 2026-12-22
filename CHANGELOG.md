@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026.12.21.2
+
+- **Breaking: the Home Lab dashboard is now a separate install**, so you can use IPMI without it. If you use the
+  dashboard, install [IPMI Dashboard](https://github.com/soullink9/HA-Marketplace-IPMI-Dashboard) **before** this update,
+  then restart and reload your browser: the dashboard you have carries on as it is, with its settings. If you don't
+  want it, delete **Home Lab** under **Settings → Dashboards**.
+- IPMI no longer adds anything to Home Assistant's pages or creates a dashboard. It keeps the data and the per-server
+  settings (**Configure → Home Lab dashboard**) for those who install the dashboard.
+
+### Repository
+
+- `frontend/`, its tests and the dashboard's screenshots moved to the new repository, so the checks no longer need Node
+  and the tests no longer need the home-assistant-frontend package. `tests/test_dashboard.py` checks the data keeps
+  every key the dashboard reads.
+
 ## 2026.12.21
 
 - **The Home Lab dashboard fits a phone.** A history graph drawn wide, for example before the phone was turned

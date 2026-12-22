@@ -1,5 +1,5 @@
 """Every name, label and icon the integration needs is in translations/en.json and icons.json, and nothing there is
-left over; the manifest, the docs and the dashboard's files follow the project's rules. Reads the source.
+left over; the manifest and the docs follow the project's rules. Reads the source.
 """
 
 import json
@@ -125,43 +125,6 @@ def test_manifest():
     assert "my.home-assistant.io/redirect/marketplace_repository/" in readme, (
         "README: the Marketplace badge, not hacs_repository"
     )
-
-
-def test_dashboard_files():
-    """The Home Lab dashboard's files load nothing from the internet and send nothing anywhere."""
-    frontend = SOURCE / "frontend"
-    files = sorted(path for path in frontend.iterdir() if path.is_file())
-    assert [path.name for path in files] == ["ipmi-dashboard.js", "ipmi-helpers.js", "server.svg"], (
-        f"dashboard files ({[path.name for path in files]})"
-    )
-    for path in files:
-        text = path.read_text()
-        # The SVG namespace is a name, not something a browser fetches
-        urls = [
-            url
-            for url in re.findall(r"(?:https?:)?//[\w.-]+\.[a-z]{2,}[^\s\"'`)]*", text)
-            if "www.w3.org/2000/svg" not in url
-        ]
-        assert not urls, f"{path.name}: no addresses on other sites ({urls or 'none'})"
-    for name in ("ipmi-dashboard.js", "ipmi-helpers.js"):
-        code = (frontend / name).read_text()
-        for needle in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket(", "<script", "@import"):
-            assert needle not in code, f"{name}: doesn't use {needle}"
-    script = (frontend / "ipmi-dashboard.js").read_text()
-    # The only module it loads is its own helpers, from the same folder
-    assert re.findall(r"import\(`([^`$]*)", script) == ["./ipmi-helpers.js"], (
-        "ipmi-dashboard.js imports only its helpers"
-    )
-    assert "import(" not in (frontend / "ipmi-helpers.js").read_text()
-    assert "require_admin: true" in script, "the dashboard is created for admins only"
-    # A redraw updates the cards in place; rebuilding them restarts the history charts and reloads every icon
-    assert "shadowRoot.innerHTML =" not in script, "ipmi-dashboard.js: redraws update in place"
-    assert "morphChildren(this.shadowRoot" in script, "ipmi-dashboard.js: redraws go through morphChildren"
-    # On a phone, a grid column must be able to shrink below its content, or a history graph drawn wider (before the
-    # phone turned, say) keeps the column too wide and is cut off at the screen's edge
-    assert "grid-template-columns: minmax(0, 1fr); }" in script, "ipmi-dashboard.js: .grid's column can shrink"
-    assert ".grid > *, .chart-card { min-width: 0; }" in script, "ipmi-dashboard.js: grid items can shrink"
-    assert "minmax(260px" not in script.split(".apphead {")[0], "ipmi-dashboard.js: no fixed-width tiles inline"
 
 
 def test_app_categories():

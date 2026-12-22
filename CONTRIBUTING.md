@@ -12,7 +12,6 @@ python -m pip install --require-hashes --only-binary=:all: -r requirements-ci.tx
 python -m pip install -r requirements_test.txt                                      # Home Assistant, pytest, pyghmi
 ruff check && ruff format --check
 pytest
-node --test tests/frontend/*.test.mjs
 python3 scripts/build_package.py
 ```
 
@@ -65,9 +64,8 @@ tests/
   test_client.py          the BMC client against the fake BMCs
   test_decoders.py        sensor records and readings, event log entries, FRU data and the state tables
   test_rmcp.py            the RMCP+ session against pyghmi's test BMC and a strict BMC, and the presence ping
-  test_strings.py         names, labels, icons, the manifest and the dashboard's files
+  test_strings.py         names, labels, icons, the manifest and the docs' images
   test_release.py         the release scripts, version agreement, workflows, pinning and no telemetry
-  frontend/               node --test files for the dashboard's helpers (no npm packages)
 ```
 
 Set a server up the way Home Assistant does (`MockConfigEntry(...).add_to_hass(hass)` and
